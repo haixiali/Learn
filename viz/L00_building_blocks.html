@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注意力三块积木</title>
+<meta name="claude:search" content="An interactive lab for the three building blocks of the attention mechanism: dot product, softmax and weighted average, explained in Chinese. Drag a query vector among toy word vectors and watch scores, softmax weights and the output point update live; play with temperature, score sliders and a colour-mixing triangle. Like an explorable explanation or a visual math playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE everyday learning: calm, precise, a textbook lab sheet that moves
+   IDEA a newspaper-graphics explainer: each block is a live instrument wired into the next
+   PICTURE the attention plane: drag q among word vectors, see scores, weights and the output point
+   COLOUR white ground, ink #121212, red #e3120b for the query, slate #2e6f8e for keys, pale #e3ecf0 panels
+   TYPE Source Serif 4 / Noto Serif SC display + Inter / Noto Sans SC text
+   LAYOUT laptop: plane left, readout panel right; phone: title, plane, panel stacked */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eff2);--muted:light-dark(#4b5961,#a3b4bd);
+--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#7db8d4);--panel:light-dark(#e3ecf0,#18262d);
+--rule:light-dark(#c6d3da,#2e3f48);--grid:light-dark(#e9eff2,#1c2a31);--gold:light-dark(#d99a00,#f2b705)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4","Noto Serif SC","Songti SC",serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:6px}
+p{margin:.4em 0;max-width:68ch}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 12px;margin-bottom:14px}
+.lead{font-size:18px;color:var(--muted);margin-top:10px}
+.pipe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;font-size:15px}
+.pipe b{background:var(--panel);padding:4px 10px;border-radius:4px;font-weight:600}
+.pipe i{font-style:normal;color:var(--muted)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:4px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start;margin-top:18px}
+.two.wide{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.fig{position:relative;width:100%;aspect-ratio:1/1;max-height:600px;background:var(--bg);border:1px solid var(--rule);border-radius:6px;touch-action:none}
+.fig{overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;overflow:hidden}
+.fig>svg:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+svg text{font:14px Inter,"Noto Sans SC",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.cap{font-size:14px;color:var(--muted);margin-top:8px}
+.panel{background:var(--panel);border-radius:6px;padding:16px 18px}
+.panel h3{margin:0 0 8px;font-size:16px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{border-color:var(--slate)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+button:active{transform:translateY(1px)}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:6px 0 12px}
+.ctl label{font-size:15px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0;background:transparent}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:4.2em 4.4em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.row.h{font-size:13px;color:var(--muted)}
+.row .n{font-weight:600}
+.num{text-align:right;white-space:nowrap}
+.bar{height:18px;background:var(--bg);border-radius:3px;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--slate);transition:width .12s}
+.bar span.top{background:var(--red)}
+.say{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule);font-size:15px}
+.say b{color:var(--red)}
+.formula{font-family:"Source Serif 4","Noto Serif SC",serif;font-size:17px;overflow-x:auto;white-space:nowrap;padding:2px 0}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right}
+.pos{color:var(--slate)}.neg{color:var(--red)}
+ul.try{padding-left:1.2em;margin:10px 0 0}ul.try li{margin:4px 0}
+.srow{display:grid;grid-template-columns:2.2em minmax(0,1.1fr) 3.4em 4.4em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.srow.h{font-size:13px;color:var(--muted);min-height:28px}
+.stack{display:flex;height:34px;border-radius:4px;overflow:hidden;margin:10px 0 16px}
+.stack span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;transition:flex-grow .12s;overflow:hidden;white-space:nowrap}
+.swatches{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.sw{width:44px;height:44px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--rule)}
+.sw.big{width:72px;height:72px;border-radius:8px}
+.flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-top:16px}
+.flow div{background:var(--panel);border-radius:6px;padding:12px 14px;flex:1 1 150px}
+.flow div b{display:block;font-family:"Source Serif 4","Noto Serif SC",serif;font-size:18px}
+.flow div small{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.flow .arr{background:none;flex:0 0 auto;padding:12px 0;align-self:center;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+footer{color:var(--muted);font-size:14px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+@media(max-width:860px){.two,.two.wide{grid-template-columns:minmax(0,1fr)}.fig{max-height:none}}
+@media(max-width:600px){
+.srow{grid-template-columns:2em minmax(0,1fr) 3em 3.4em;row-gap:2px}
+.srow .sb{grid-column:2/4}.srow .sp{grid-column:4}.srow .se{display:none}
+.srow.h .se,.srow.h .sb,.srow.h .sp{display:none}
+.row{grid-template-columns:3.6em 3.8em minmax(0,1fr) 3.4em;gap:8px}
+table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.bar span,.stack span{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">第 0 课 · 交互实验室</span>
+  <h1>注意力的三块积木：点积、softmax、加权平均</h1>
+  <p class="lead">注意力只做三件事：用点积给每个候选打分，用 softmax 把分数变成比例，再按比例混合内容。下面每一块都可以直接拖动试验。</p>
+  <div class="pipe"><b>① 点积打分</b><i>→</i><b>② softmax 归一化</b><i>→</i><b>③ 加权平均</b><i>=</i><b style="background:var(--red);color:#fff">注意力</b></div>
+ </div>
+</header>
+<nav><div class="scroll"><a href="#lab">完整流程</a><a href="#dot">① 点积</a><a href="#softmax">② softmax</a><a href="#mix">③ 加权平均</a><a href="#flow">形状与公式</a></div></nav>
+
+<section id="lab" class="band"><div class="wrap">
+ <h2>拖动 q：一次看完三步</h2>
+ <p>每个词是一个 2 维向量：横轴从机器到动物，纵轴从大而危险到小巧可爱。红色箭头 <b>q</b> 是你的"问题"，拖动它，或者点平面上任意位置。</p>
+ <div class="two">
+  <div>
+   <div class="fig"><svg id="lab-svg" tabindex="0" role="img" aria-label="查询向量 q 与词向量平面，可拖动"></svg></div>
+   <p class="cap">淡色平行线是<b>分数等高线</b>：同一条线上的点与 q 的点积相同，越靠 q 的箭头方向分数越高。虚线是分数为 0 的线。连线越粗，表示这个词分到的权重越大。黑色菱形是输出 o。方向键也可以微调 q。</p>
+  </div>
+  <div class="panel">
+   <h3>预设问题</h3>
+   <div class="btns" id="lab-presets"></div>
+   <div class="ctl"><label for="lab-T">温度 T</label><input id="lab-T" type="range" min="-2.3" max="1.61" step="0.01" value="0"><output id="lab-Tv">1.00</output></div>
+   <div class="rows" id="lab-rows"></div>
+   <div class="say" id="lab-say"></div>
+  </div>
+ </div>
+</div></section>
+
+<section id="dot" class="band"><div class="wrap">
+ <h2>① 点积：方向越一致，分数越高</h2>
+ <p>拖动两个箭头 <b>a</b>（黑）和 <b>b</b>（蓝）。点积等于"b 在 a 方向上的投影长度 × a 的长度"。投影落在 a 的反方向时，点积为负。</p>
+ <div class="two">
+  <div>
+   <div class="fig"><svg id="dot-svg" tabindex="0" role="img" aria-label="两个可拖动的向量 a 与 b，以及投影"></svg></div>
+   <p class="cap">粗色段就是投影。蓝色表示点积为正，红色表示点积为负。点哪里就移动离得近的那个箭头。</p>
+  </div>
+  <div class="panel">
+   <h3>两种算法，同一个数</h3>
+   <div class="formula" id="dot-f1"></div>
+   <div class="formula" id="dot-f2"></div>
+   <dl class="kv" id="dot-kv" style="margin-top:12px"></dl>
+   <div class="btns" style="margin-top:14px">
+    <button data-dot="same">同向</button><button data-dot="perp">垂直</button><button data-dot="opp">反向</button><button data-dot="long">b 拉长 2 倍</button>
+   </div>
+   <ul class="try">
+    <li>只转动 b：点积按 cos θ 变化，90° 时恰好为 0。</li>
+    <li>把 b 拉长、方向不变：点积跟着变大，但 cos θ 不变。这就是"长度也会放大分数"。</li>
+    <li>注意力用的是点积，不是 cos。所以向量越长，分数越大，softmax 越尖（见第 2 课的 √d）。</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="softmax" class="band"><div class="wrap">
+ <h2>② softmax：把"差多少"变成"差几倍"</h2>
+ <p>拖动每个候选的分数 s，看概率怎么重新分配。最上面的长条就是 100% 注意力的切分方式。</p>
+ <div class="stack" id="sm-stack" aria-hidden="true"></div>
+ <div class="two wide">
+  <div>
+   <div class="srow h"><span></span><span>分数 s</span><span class="num">s</span><span class="num se">e^(s/T)</span><span class="sb">概率</span><span class="num sp">%</span></div>
+   <div id="sm-rows" class="rows"></div>
+   <div class="ctl" style="margin-top:14px"><label for="sm-T">温度 T</label><input id="sm-T" type="range" min="-2.3" max="2.3" step="0.01" value="0"><output id="sm-Tv">1.00</output></div>
+   <div class="btns">
+    <button id="sm-add">全部 +1</button><button id="sm-mul">全部 ×2</button><button id="sm-div">全部 ÷2</button><button id="sm-reset">重置</button>
+   </div>
+  </div>
+  <div class="panel">
+   <h3>此刻发生了什么</h3>
+   <dl class="kv" id="sm-kv"></dl>
+   <div class="say" id="sm-say"></div>
+   <ul class="try">
+    <li>按"全部 +1"：所有分数都变了，概率<b>一点没变</b>。只有差值重要，这也是数值稳定版 softmax 可以先减最大值的原因。</li>
+    <li>按"全部 ×2"：差值翻倍，分布更尖，效果和把温度减半一样。</li>
+    <li>温度往左拉到底：接近 argmax（赢家通吃）；往右拉到底：接近均匀分布。</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="mix" class="band"><div class="wrap">
+ <h2>③ 加权平均：只能混合，不能外推</h2>
+ <p>三个顶点是三个"值"向量，各带一种颜色。拖动菱形，它的位置就对应一组权重（w₁+w₂+w₃=1）。试着把它拖出三角形：拖不出去。</p>
+ <div class="two">
+  <div>
+   <div class="fig" style="aspect-ratio:1.15/1"><svg id="mix-svg" tabindex="0" role="img" aria-label="三角形内可拖动的加权平均点"></svg></div>
+   <p class="cap">顶点越大，表示它的权重越大。菱形的颜色是三种颜色按权重混合的结果。</p>
+  </div>
+  <div class="panel">
+   <h3>权重与输出</h3>
+   <div class="rows" id="mix-rows"></div>
+   <div class="swatches"><span class="sw big" id="mix-sw"></span><span id="mix-o" style="font-variant-numeric:tabular-nums"></span></div>
+   <div class="btns"><button data-mix="0">只看 v₁</button><button data-mix="1">平均</button><button data-mix="2">0.6 / 0.3 / 0.1</button></div>
+   <ul class="try">
+    <li>权重是 one-hot 时，输出就是某一个值，相当于"硬查找"。</li>
+    <li>softmax 永远不会给出严格的 0，所以注意力的输出总是一点点"混"了所有值。</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="flow" class="band"><div class="wrap">
+ <h2>拼起来：形状一路怎么变</h2>
+ <p>上面的实验里有 1 个问题 q、5 个词，每个向量 2 维。把很多个问题叠成矩阵 Q，就是注意力公式 softmax(QKᵀ/T)V。</p>
+ <div class="flow">
+  <div><b>q · K</b><small>q: (2)　K: (5, 2)</small></div><div class="arr">→</div>
+  <div><b>分数 s = K q</b><small>(5)　每个词一个分数</small></div><div class="arr">→</div>
+  <div><b>w = softmax(s / T)</b><small>(5)　非负，总和为 1</small></div><div class="arr">→</div>
+  <div><b>o = wᵀ V</b><small>(2)　和值向量同维</small></div>
+ </div>
+ <div class="scroll"><table>
+  <thead><tr><th>步骤</th><th>单个问题</th><th>m 个问题一起算</th><th>PyTorch</th></tr></thead>
+  <tbody>
+   <tr><td>① 打分</td><td>(5,2)·(2) → (5)</td><td>(m,2)·(2,5) → (m,5)</td><td><code>S = Q @ K.T</code></td></tr>
+   <tr><td>② 归一化</td><td>(5) → (5)</td><td>每一行单独做</td><td><code>W = torch.softmax(S / T, dim=-1)</code></td></tr>
+   <tr><td>③ 混合</td><td>(5)·(5,2) → (2)</td><td>(m,5)·(5,2) → (m,2)</td><td><code>O = W @ V</code></td></tr>
+  </tbody>
+ </table></div>
+ <p style="margin-top:16px">本页里 K 和 V 都直接用词向量本身。第 1 课会讲为什么要把同一个词投影成三个不同的向量：Query、Key 和 Value。</p>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">配套 notebook：<code>lessons/L00_building_blocks.ipynb</code>。玩具词向量的坐标和 notebook 完全一致：猫 (0.9, 0.6)、狗 (0.8, 0.2)、老虎 (0.6, −0.7)、汽车 (−0.8, −0.4)、自行车 (−0.6, 0.5)。</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+const len=a=>Math.hypot(a[0],a[1]);
+const f2=x=>(x<0?'−':'')+Math.abs(x).toFixed(2);
+const sgn=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(2);
+const softmax=(s,T)=>{const z=s.map(x=>x/T),m=Math.max(...z),e=z.map(x=>Math.exp(x-m)),S=e.reduce((a,b)=>a+b,0);return e.map(x=>x/S)};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* 把数据坐标映射到 svg 像素坐标 */
+function frame(svg,R,cx0=0,cy0=0,pad=28){
+ const W=svg.clientWidth,H=svg.clientHeight,k=(Math.min(W,H)/2-pad)/R;
+ return{W,H,k,X:x=>W/2+(x-cx0)*k,Y:y=>H/2-(y-cy0)*k,inv:(px,py)=>[(px-W/2)/k+cx0,(H/2-py)/k+cy0]};
+}
+function grid(F,R,step){
+ let s='';
+ for(let v=-Math.floor(R/step)*step;v<=R+1e-9;v+=step){
+  s+=`<line x1="${F.X(v)}" y1="0" x2="${F.X(v)}" y2="${F.H}" stroke="var(--grid)"/><line x1="0" y1="${F.Y(v)}" x2="${F.W}" y2="${F.Y(v)}" stroke="var(--grid)"/>`;
+ }
+ return s+`<line x1="${F.X(-9)}" y1="${F.Y(0)}" x2="${F.X(9)}" y2="${F.Y(0)}" stroke="var(--rule)" stroke-width="1.5"/><line x1="${F.X(0)}" y1="${F.Y(-9)}" x2="${F.X(0)}" y2="${F.Y(9)}" stroke="var(--rule)" stroke-width="1.5"/>`;
+}
+const marker=(id,col)=>`<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${col}"/></marker>`;
+function arrow(F,a,col,w,id,from=[0,0]){return `<line x1="${F.X(from[0])}" y1="${F.Y(from[1])}" x2="${F.X(a[0])}" y2="${F.Y(a[1])}" stroke="${col}" stroke-width="${w}" marker-end="url(#${id})" stroke-linecap="round"/>`}
+/* 拖动：down 时选中 handle，move 时更新 */
+function draggable(svg,pick,move,draw){
+ let h=null;
+ const pt=e=>{const r=svg.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ svg.addEventListener('pointerdown',e=>{h=pick(pt(e));if(h==null)return;svg.setPointerCapture(e.pointerId);move(h,pt(e));draw();e.preventDefault()});
+ svg.addEventListener('pointermove',e=>{if(h==null)return;move(h,pt(e));draw()});
+ const up=()=>{h=null};svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ================= 完整流程 ================= */
+const words=[{n:'猫',v:[0.9,0.6]},{n:'狗',v:[0.8,0.2]},{n:'老虎',v:[0.6,-0.7]},{n:'汽车',v:[-0.8,-0.4]},{n:'自行车',v:[-0.6,0.5]}];
+const presets=[['可爱的动物',[1,1]],['危险的东西',[0,-1]],['机器',[-1,0]],['可爱的动物 ×1.5',[1.5,1.5]],['什么都不找',[0,0]]];
+const LR=1.6;let q=[1,1],LT=1;
+const labSvg=$('lab-svg');
+$('lab-presets').innerHTML=presets.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
+$('lab-presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;q=presets[+b.dataset.p][1].slice();drawLab()});
+$('lab-T').addEventListener('input',e=>{LT=Math.exp(+e.target.value);drawLab()});
+function drawLab(){
+ const F=frame(labSvg,LR),s=words.map(w=>dot(q,w.v)),w=softmax(s,LT),o=[0,0];
+ w.forEach((wi,i)=>{o[0]+=wi*words[i].v[0];o[1]+=wi*words[i].v[1]});
+ const red=css('--red')||'#e3120b';
+ let g=`<defs>${marker('mq','var(--red)')}</defs>`+grid(F,LR,0.5);
+ const L=len(q);
+ if(L>0.04){
+  const u=[-q[1]/L,q[0]/L];
+  for(let c=-4;c<=4;c+=0.5){
+   const b=[q[0]*c/L/L,q[1]*c/L/L];if(len(b)>LR*1.5)continue;
+   g+=`<line x1="${F.X(b[0]-u[0]*5)}" y1="${F.Y(b[1]-u[1]*5)}" x2="${F.X(b[0]+u[0]*5)}" y2="${F.Y(b[1]+u[1]*5)}" stroke="${c===0?'var(--muted)':'var(--red)'}" stroke-opacity="${c===0?0.7:0.14+0.05*Math.abs(c)}" stroke-width="${c===0?1.2:1}" ${c===0?'stroke-dasharray="5 5"':''}/>`;
+  }
+ }
+ g+=`<text x="${F.W-10}" y="${F.Y(0)+22}" text-anchor="end" fill="var(--muted)">动物 →</text><text x="10" y="${F.Y(0)-10}" fill="var(--muted)">← 机器</text><text x="${F.X(0)+8}" y="22" fill="var(--muted)">↑ 小巧可爱</text><text x="${F.X(0)+8}" y="${F.H-12}" fill="var(--muted)">↓ 大而危险</text>`;
+ words.forEach((wd,i)=>{g+=`<line x1="${F.X(o[0])}" y1="${F.Y(o[1])}" x2="${F.X(wd.v[0])}" y2="${F.Y(wd.v[1])}" stroke="var(--slate)" stroke-opacity="${0.15+0.7*w[i]}" stroke-width="${1+11*w[i]}" stroke-linecap="round"/>`});
+ const top=w.indexOf(Math.max(...w));
+ words.forEach((wd,i)=>{
+  const r=5+20*Math.sqrt(w[i]),x=F.X(wd.v[0]),y=F.Y(wd.v[1]),dx=wd.v[0]>=0?1:-1;
+  g+=`<circle cx="${x}" cy="${y}" r="${r}" fill="var(--slate)" fill-opacity="${0.35+0.6*w[i]}"/>`;
+  g+=`<text x="${x+dx*(r+6)}" y="${y+5}" text-anchor="${dx>0?'start':'end'}" style="font-weight:${i===top?600:400}">${wd.n} ${(w[i]*100).toFixed(0)}%</text>`;
+ });
+ if(L>0.04)g+=arrow(F,q,'var(--red)',4,'mq');
+ g+=`<circle cx="${F.X(q[0])}" cy="${F.Y(q[1])}" r="9" fill="var(--red)" stroke="var(--bg)" stroke-width="2"/><text x="${F.X(q[0])+14}" y="${F.Y(q[1])-12}" style="font-weight:600" fill="var(--red)">q</text>`;
+ const ox=F.X(o[0]),oy=F.Y(o[1]);
+ g+=`<rect x="${ox-8}" y="${oy-8}" width="16" height="16" transform="rotate(45 ${ox} ${oy})" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${ox}" y="${oy+28}" text-anchor="middle">输出 o</text>`;
+ labSvg.innerHTML=g;
+ $('lab-Tv').textContent=LT.toFixed(2);
+ $('lab-rows').innerHTML=`<div class="row h"><span>词</span><span class="num">分数 q·k</span><span>softmax 权重</span><span class="num">%</span></div>`+words.map((wd,i)=>`<div class="row"><span class="n">${wd.n}</span><span class="num ${s[i]>=0?'pos':'neg'}">${sgn(s[i])}</span><span class="bar"><span class="${i===top?'top':''}" style="width:${(w[i]*100).toFixed(1)}%"></span></span><span class="num">${(w[i]*100).toFixed(1)}</span></div>`).join('');
+ const H=-w.reduce((a,x)=>a+(x>0?x*Math.log(x):0),0),eff=Math.exp(H);
+ $('lab-say').innerHTML=`q = (${f2(q[0])}, ${f2(q[1])})，长度 |q| = ${L.toFixed(2)}。最关注 <b>${words[top].n}</b>（${(w[top]*100).toFixed(0)}%）。注意力大约分散在 <b>${eff.toFixed(1)}</b> 个词上（最少 1 个，最多 5 个）。<br>输出 o = Σ wᵢ·kᵢ = (${f2(o[0])}, ${f2(o[1])})。<br><span style="color:var(--muted)">把 q 拉长，或者把温度调低，分布都会变尖，因为它们同样放大了分数差。</span>`;
+}
+draggable(labSvg,()=>0,(h,p)=>{const F=frame(labSvg,LR),d=F.inv(...p);q=[clamp(d[0],-LR,LR),clamp(d[1],-LR,LR)]},drawLab);
+labSvg.addEventListener('keydown',e=>{const k={ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];if(!k)return;q=[clamp(q[0]+k[0],-LR,LR),clamp(q[1]+k[1],-LR,LR)];drawLab();e.preventDefault()});
+const roLab=new ResizeObserver(drawLab);roLab.observe(labSvg);
+
+/* ================= 点积 ================= */
+const DR=1.6;let A=[1.2,0.3],Bv=[0.5,1.0];
+const dotSvg=$('dot-svg');
+function drawDot(){
+ const F=frame(dotSvg,DR),d=dot(A,Bv),la=len(A),lb=len(Bv),c=la&&lb?d/(la*lb):0,th=Math.acos(clamp(c,-1,1))*180/Math.PI;
+ const p=la?[A[0]*d/la/la,A[1]*d/la/la]:[0,0],col=d>=0?'var(--slate)':'var(--red)';
+ let g=`<defs>${marker('ma','var(--ink)')}${marker('mb','var(--slate)')}</defs>`+grid(F,DR,0.5);
+ g+=`<line x1="${F.X(-A[0]*9)}" y1="${F.Y(-A[1]*9)}" x2="${F.X(A[0]*9)}" y2="${F.Y(A[1]*9)}" stroke="var(--muted)" stroke-opacity=".35" stroke-dasharray="2 6"/>`;
+ g+=`<line x1="${F.X(0)}" y1="${F.Y(0)}" x2="${F.X(p[0])}" y2="${F.Y(p[1])}" stroke="${col}" stroke-width="12" stroke-opacity=".35" stroke-linecap="round"/>`;
+ g+=`<line x1="${F.X(Bv[0])}" y1="${F.Y(Bv[1])}" x2="${F.X(p[0])}" y2="${F.Y(p[1])}" stroke="var(--muted)" stroke-dasharray="4 4"/>`;
+ if(la>.05&&lb>.05){
+  const r=34,a1=Math.atan2(A[1],A[0]),a2=Math.atan2(Bv[1],Bv[0]);let da=a2-a1;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+  const x1=F.X(0)+r*Math.cos(a1),y1=F.Y(0)-r*Math.sin(a1),x2=F.X(0)+r*Math.cos(a1+da),y2=F.Y(0)-r*Math.sin(a1+da),mid=a1+da/2;
+  g+=`<path d="M${x1},${y1}A${r},${r} 0 0 ${da>0?0:1} ${x2},${y2}" fill="none" stroke="var(--muted)" stroke-width="1.5"/><text x="${F.X(0)+(r+22)*Math.cos(mid)}" y="${F.Y(0)-(r+22)*Math.sin(mid)+5}" text-anchor="middle">θ=${th.toFixed(0)}°</text>`;
+ }
+ g+=arrow(F,A,'var(--ink)',3.5,'ma')+arrow(F,Bv,'var(--slate)',3.5,'mb');
+ g+=`<circle cx="${F.X(A[0])}" cy="${F.Y(A[1])}" r="8" fill="var(--ink)"/><text x="${F.X(A[0])+12}" y="${F.Y(A[1])-10}" style="font-weight:600">a</text>`;
+ g+=`<circle cx="${F.X(Bv[0])}" cy="${F.Y(Bv[1])}" r="8" fill="var(--slate)"/><text x="${F.X(Bv[0])+12}" y="${F.Y(Bv[1])-10}" style="font-weight:600" fill="var(--slate)">b</text>`;
+ dotSvg.innerHTML=g;
+ $('dot-f1').innerHTML=`a·b = a₁b₁ + a₂b₂ = ${f2(A[0])}×${f2(Bv[0])} + ${f2(A[1])}×${f2(Bv[1])} = <b class="${d>=0?'pos':'neg'}">${f2(d)}</b>`;
+ $('dot-f2').innerHTML=`a·b = |a|·|b|·cos θ = ${la.toFixed(2)} × ${lb.toFixed(2)} × ${f2(c)} = <b class="${d>=0?'pos':'neg'}">${f2(d)}</b>`;
+ $('dot-kv').innerHTML=[['夹角 θ',th.toFixed(1)+'°'],['cos θ（只看方向）',f2(c)],['b 在 a 上的投影长度',f2(la?d/la:0)],['投影 × |a| = 点积',f2(d)]].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+draggable(dotSvg,p=>{const F=frame(dotSvg,DR);return Math.hypot(p[0]-F.X(A[0]),p[1]-F.Y(A[1]))<Math.hypot(p[0]-F.X(Bv[0]),p[1]-F.Y(Bv[1]))?'a':'b'},(h,p)=>{const F=frame(dotSvg,DR),d=F.inv(...p),v=[clamp(d[0],-DR,DR),clamp(d[1],-DR,DR)];if(h==='a')A=v;else Bv=v},drawDot);
+document.querySelectorAll('[data-dot]').forEach(b=>b.addEventListener('click',()=>{
+ const t=b.dataset.dot,la=len(A)||1,u=[A[0]/la,A[1]/la],lb=Math.min(len(Bv)||1,1.4);
+ if(t==='same')Bv=[u[0]*lb,u[1]*lb];
+ if(t==='perp')Bv=[-u[1]*lb,u[0]*lb];
+ if(t==='opp')Bv=[-u[0]*lb,-u[1]*lb];
+ if(t==='long'){let s=2;const m=Math.max(Math.abs(Bv[0]),Math.abs(Bv[1]));if(m*s>DR)s=DR/m;Bv=[Bv[0]*s,Bv[1]*s]}
+ drawDot();
+}));
+const roDot=new ResizeObserver(drawDot);roDot.observe(dotSvg);
+
+/* ================= softmax ================= */
+const S0=[2,1,0.1,-0.5,1.5],names=['A','B','C','D','E'],pal=['#e3120b','#2e6f8e','#d99a00','#5b6770','#7d4cb0'];
+let sc=S0.slice(),ST=1;
+$('sm-rows').innerHTML=names.map((n,i)=>`<div class="srow"><span class="n" style="color:${pal[i]};font-weight:600">${n}</span><input type="range" id="sm-s${i}" min="-5" max="5" step="0.1" aria-label="候选 ${n} 的分数"><span class="num" id="sm-v${i}"></span><span class="num se" id="sm-e${i}"></span><span class="bar sb"><span id="sm-b${i}" style="background:${pal[i]}"></span></span><span class="num sp" id="sm-p${i}"></span></div>`).join('');
+names.forEach((n,i)=>$('sm-s'+i).addEventListener('input',e=>{sc[i]=+e.target.value;drawSm()}));
+$('sm-T').addEventListener('input',e=>{ST=Math.exp(+e.target.value);drawSm()});
+const fit=f=>{sc=sc.map(f).map(v=>Math.round(clamp(v,-5,5)*10)/10);drawSm()};
+$('sm-add').addEventListener('click',()=>{if(Math.max(...sc)>4){sc=sc.map(v=>v-3)}fit(v=>v+1)});
+$('sm-mul').addEventListener('click',()=>fit(v=>v*2));
+$('sm-div').addEventListener('click',()=>fit(v=>v/2));
+$('sm-reset').addEventListener('click',()=>{sc=S0.slice();ST=1;$('sm-T').value=0;drawSm()});
+function drawSm(){
+ const w=softmax(sc,ST),z=sc.map(x=>x/ST);
+ names.forEach((n,i)=>{
+  $('sm-s'+i).value=sc[i];$('sm-v'+i).textContent=f2(sc[i]);
+  const e=Math.exp(z[i]);$('sm-e'+i).textContent=e>=1e4?e.toExponential(1):e>=100?e.toFixed(0):e.toFixed(2);
+  $('sm-b'+i).style.width=(w[i]*100).toFixed(1)+'%';$('sm-p'+i).textContent=(w[i]*100).toFixed(1);
+ });
+ $('sm-stack').innerHTML=w.map((x,i)=>`<span style="flex-grow:${x};background:${pal[i]}">${x>0.08?names[i]+' '+(x*100).toFixed(0)+'%':''}</span>`).join('');
+ $('sm-Tv').textContent=ST.toFixed(2);
+ const o=sc.map((v,i)=>i).sort((a,b)=>sc[b]-sc[a]),d=sc[o[0]]-sc[o[1]],ratio=Math.exp(d/ST),sum=z.map(Math.exp).reduce((a,b)=>a+b,0);
+ $('sm-kv').innerHTML=[['最高分',names[o[0]]+'  '+f2(sc[o[0]])],['第二高',names[o[1]]+'  '+f2(sc[o[1]])],['分数差 Δ',f2(d)],['权重比 e^(Δ/T)',(ratio>=1e4?ratio.toExponential(1):ratio.toFixed(2))+' 倍'],['Σ e^(s/T)',sum>=1e4?sum.toExponential(2):sum.toFixed(2)],['Σ 概率',w.reduce((a,b)=>a+b,0).toFixed(3)]].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+ const mx=Math.max(...w);
+ $('sm-say').innerHTML=mx>0.95?`<b>接近赢家通吃</b>：最高者拿走 ${(mx*100).toFixed(0)}%。这时其他候选的梯度几乎为 0，模型很难再学习，这种状态叫<b>饱和</b>。`:mx<0.25?`<b>接近均匀</b>：每个候选拿的都差不多，相当于"平均地看所有人"。`:`<b>有主次、但都有份</b>：这正是 <i>soft</i> max 的含义。最高者拿 ${(mx*100).toFixed(0)}%，其余的也分到一些。`;
+}
+
+/* ================= 加权平均 ================= */
+const Vt=[{p:[0,0],c:[227,18,11],n:'v₁'},{p:[1,0],c:[242,183,5],n:'v₂'},{p:[0.5,0.866],c:[46,111,142],n:'v₃'}];
+let mw=[0.6,0.3,0.1];
+const mixSvg=$('mix-svg');
+const mixF=()=>frame(mixSvg,0.62,0.5,0.36,20);
+function bary(p){const[a,b,c]=Vt.map(v=>v.p),det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+ let l1=((b[1]-c[1])*(p[0]-c[0])+(c[0]-b[0])*(p[1]-c[1]))/det,l2=((c[1]-a[1])*(p[0]-c[0])+(a[0]-c[0])*(p[1]-c[1]))/det,l3=1-l1-l2;
+ let l=[l1,l2,l3].map(x=>Math.max(0,x));const s=l[0]+l[1]+l[2];return l.map(x=>x/s)}
+function drawMix(){
+ const F=mixF(),o=[0,0],col=[0,0,0];
+ Vt.forEach((v,i)=>{o[0]+=mw[i]*v.p[0];o[1]+=mw[i]*v.p[1];v.c.forEach((x,j)=>col[j]+=mw[i]*x)});
+ const rgb=`rgb(${col.map(Math.round).join(',')})`,pts=Vt.map(v=>`${F.X(v.p[0])},${F.Y(v.p[1])}`).join(' ');
+ let g=`<polygon points="${pts}" fill="var(--panel)" stroke="var(--rule)" stroke-width="1.5"/>`;
+ Vt.forEach((v,i)=>{g+=`<line x1="${F.X(o[0])}" y1="${F.Y(o[1])}" x2="${F.X(v.p[0])}" y2="${F.Y(v.p[1])}" stroke="var(--muted)" stroke-opacity="${0.25+0.6*mw[i]}" stroke-width="${1+8*mw[i]}"/>`});
+ Vt.forEach((v,i)=>{const r=8+20*Math.sqrt(mw[i]),x=F.X(v.p[0]),y=F.Y(v.p[1]);
+  g+=`<circle cx="${x}" cy="${y}" r="${r}" fill="rgb(${v.c})" stroke="var(--bg)" stroke-width="2"/>`;
+  const ty=i===2?y-r-10:y+r+20;g+=`<text x="${x}" y="${ty}" text-anchor="middle">${v.n} · ${(mw[i]*100).toFixed(0)}%</text>`});
+ const ox=F.X(o[0]),oy=F.Y(o[1]);
+ g+=`<rect x="${ox-13}" y="${oy-13}" width="26" height="26" transform="rotate(45 ${ox} ${oy})" fill="${rgb}" stroke="var(--ink)" stroke-width="2.5"/>`;
+ mixSvg.innerHTML=g;
+ $('mix-rows').innerHTML=Vt.map((v,i)=>`<div class="row"><span class="n">${v.n}</span><span class="num">${mw[i].toFixed(2)}</span><span class="bar"><span style="width:${(mw[i]*100).toFixed(1)}%;background:rgb(${v.c})"></span></span><span class="num">${(mw[i]*100).toFixed(0)}%</span></div>`).join('');
+ $('mix-sw').style.background=rgb;
+ $('mix-o').innerHTML=`o = ${mw[0].toFixed(2)}·v₁ + ${mw[1].toFixed(2)}·v₂ + ${mw[2].toFixed(2)}·v₃<br>= (${o[0].toFixed(2)}, ${o[1].toFixed(2)})`;
+}
+draggable(mixSvg,()=>0,(h,p)=>{mw=bary(mixF().inv(...p))},drawMix);
+document.querySelectorAll('[data-mix]').forEach(b=>b.addEventListener('click',()=>{mw=[[1,0,0],[1/3,1/3,1/3],[0.6,0.3,0.1]][+b.dataset.mix];drawMix()}));
+const roMix=new ResizeObserver(drawMix);roMix.observe(mixSvg);
+
+drawSm();
+}
+</script>
+</body>
+</html>
