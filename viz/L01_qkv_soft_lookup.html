@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>软查字典 Q/K/V</title>
+<meta name="claude:search" content="An interactive Chinese-language lab on Query, Key and Value in the attention mechanism. Drag a query through a toy dictionary to compare hard lookup, nearest neighbour and soft lookup; then click words in the sentence 'hungry cat eats fresh fish' and toggle cells of W_Q, W_K and W_V to watch every matrix of self-attention recompute. An explorable explanation, like a linear-algebra playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE everyday learning: calm, precise, a lab sheet that moves (same system as lesson 0)
+   IDEA a card catalogue that answers softly: the query is a slip, keys are tabs, values are what you take home
+   PICTURE the lookup plane (keys as tabs, values as colours) and the sentence stage with arcs over the words
+   COLOUR white ground, ink #121212, red #e3120b for queries, slate #2e6f8e for keys, gold for values, pale #e3ecf0 panels
+   TYPE Source Serif 4 / Noto Serif SC display + Inter / Noto Sans SC text
+   LAYOUT laptop: picture left, readout right; matrices as a wrapping row of cards; phone: stacked */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eff2);--muted:light-dark(#4b5961,#a3b4bd);
+--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#7db8d4);--gold:light-dark(#c98a00,#f2b705);
+--panel:light-dark(#e3ecf0,#18262d);--rule:light-dark(#c6d3da,#2e3f48);--grid:light-dark(#e9eff2,#1c2a31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4","Noto Serif SC","Songti SC",serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:6px}
+h3{margin:0 0 8px;font-size:16px}
+p{margin:.4em 0;max-width:70ch}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 12px;margin-bottom:14px}
+.lead{font-size:18px;color:var(--muted);margin-top:10px}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px;max-width:900px}
+.roles div{background:var(--panel);border-radius:6px;padding:12px 14px;border-top:4px solid var(--c)}
+.roles b{display:block;font-family:"Source Serif 4","Noto Serif SC",serif;font-size:19px}
+.roles small{color:var(--muted);font-size:14px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:4px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start;margin-top:18px}
+.fig{position:relative;width:100%;aspect-ratio:1/1;max-height:600px;border:1px solid var(--rule);border-radius:6px;touch-action:none;overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;overflow:hidden}
+svg:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+svg text{font:14px Inter,"Noto Sans SC",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.cap{font-size:14px;color:var(--muted);margin-top:8px}
+.panel{background:var(--panel);border-radius:6px;padding:16px 18px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{border-color:var(--slate)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:6px 0 12px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0;background:transparent}
+input[type=range]:disabled{opacity:.35}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:4.4em 4.2em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.row.h{font-size:13px;color:var(--muted)}
+.n{font-weight:600}
+.num{text-align:right;white-space:nowrap}
+.bar{height:18px;background:var(--bg);border-radius:3px;overflow:hidden}
+.bar span{display:block;height:100%;transition:width .12s}
+.pos{color:var(--slate)}.neg{color:var(--red)}
+.out{display:flex;gap:16px;align-items:center;margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--rule)}
+.sw{width:84px;height:84px;border-radius:8px;flex:none;box-shadow:0 0 0 1px var(--rule);display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;font-size:14px;text-align:center}
+.sw.err{background:repeating-linear-gradient(45deg,var(--panel) 0 8px,var(--bg) 8px 16px);color:var(--red)}
+.say{font-size:15px}
+.say b{color:var(--red)}
+ul.try{padding-left:1.2em;margin:10px 0 0}ul.try li{margin:4px 0}
+.stage{position:relative;padding-top:clamp(120px,16vw,170px);margin-top:10px}
+.stage svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.chips{display:flex;flex-wrap:wrap;gap:clamp(5px,2vw,22px);justify-content:center;position:relative}
+.chip{font-family:"Source Serif 4","Noto Serif SC",serif;font-size:clamp(16px,3vw,28px);min-height:52px;padding:4px clamp(6px,1.6vw,16px);border:2px solid var(--rule);background:var(--bg)}
+.chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.chip small{display:block;font-family:Inter,sans-serif;font-size:12px;color:var(--muted);line-height:1}
+.chip[aria-pressed=true] small{color:#fff}
+.mats{display:flex;flex-wrap:wrap;gap:18px 22px;align-items:flex-start;margin-top:22px}
+.mat h4{margin:0 0 4px;font-size:14px;font-weight:600;white-space:nowrap}
+.mat h4 span{color:var(--muted);font-weight:400}
+.mg{display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.mg .c{width:34px;height:28px;display:flex;align-items:center;justify-content:center;font-size:12.5px;border-radius:2px;background:var(--grid)}
+.mg .c.edit{cursor:pointer;outline:1px dashed var(--rule)}
+.mg .c.edit:hover{outline:2px solid var(--red)}
+.mg .c.hot{cursor:pointer}
+.mg .l{font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:flex-end;padding-right:4px;white-space:nowrap;height:28px}
+.mg .t{font-size:11px;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;width:34px}
+.mg .sel{box-shadow:inset 0 0 0 2px var(--red)}
+.mg .pick{box-shadow:inset 0 0 0 2px var(--gold)}
+.op{align-self:center;color:var(--muted);font-size:20px}
+.info{margin-top:14px;padding:12px 14px;background:var(--panel);border-radius:6px;font-size:15px;min-height:52px;font-variant-numeric:tabular-nums;overflow-x:auto}
+.info b{color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+footer{color:var(--muted);font-size:14px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.fig{max-height:none}}
+@media(max-width:600px){.roles{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:3.8em 3.8em minmax(0,1fr) 3.2em;gap:8px}.mg .c,.mg .t{width:30px}table{font-size:13px}th,td{padding:6px 4px}.mats{gap:14px}}
+@media(prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">第 1 课 · 交互实验室</span>
+  <h1>软查字典：Query、Key、Value</h1>
+  <p class="lead">注意力就是一本"软"的字典：用问题去比对每个条目的标签，按相似程度把所有条目的内容混合起来。下面先比较硬查找和软查找，再看一个句子里的每个词怎么同时扮演三种角色。</p>
+  <div class="roles">
+   <div style="--c:var(--red)"><b>Query</b><small>我在找什么</small></div>
+   <div style="--c:var(--slate)"><b>Key</b><small>我是什么（用来被匹配的标签）</small></div>
+   <div style="--c:var(--gold)"><b>Value</b><small>被选中后，我交出什么</small></div>
+  </div>
+ </div>
+</header>
+<nav><div class="scroll"><a href="#lookup">硬查找 vs 软查找</a><a href="#sentence">句子里的 Q/K/V</a><a href="#shapes">公式与形状</a></div></nav>
+
+<section id="lookup" class="band"><div class="wrap">
+ <h2>同一本字典，三种查法</h2>
+ <p>五个条目的 <b>Key</b> 是平面上的点（横轴从机器到动物，纵轴从大而危险到小巧可爱），每个条目的 <b>Value</b> 是一种颜色和一个体重。拖动红色的 <b>query</b>，或者点平面上任意位置，切换查法看看区别。</p>
+ <div class="two">
+  <div>
+   <div class="fig"><svg id="lk-svg" tabindex="0" role="img" aria-label="可拖动的查询点与五个字典条目"></svg></div>
+   <p class="cap">圆点的大小表示分到的权重。硬查找模式下，虚线圈是"完全相等"的容差范围，query 必须落进圈里才算查到。</p>
+  </div>
+  <div class="panel">
+   <h3>查法</h3>
+   <div class="btns" id="lk-modes">
+    <button data-m="hard" aria-pressed="false">硬查找 ==</button><button data-m="nn" aria-pressed="false">最近邻 argmax</button><button data-m="soft" aria-pressed="true">软查找 softmax</button>
+   </div>
+   <div class="ctl"><label for="lk-T">温度 T</label><input id="lk-T" type="range" min="-3" max="1.1" step="0.01" value="-1.2"><output id="lk-Tv"></output></div>
+   <div class="btns" id="lk-presets"></div>
+   <div class="rows" id="lk-rows"></div>
+   <div class="out"><div class="sw" id="lk-sw"></div><div class="say" id="lk-say"></div></div>
+  </div>
+ </div>
+ <ul class="try" style="max-width:900px">
+  <li><b>硬查找</b>：只要 query 没有正好落在某个 key 上，就报 KeyError，哪怕旁边就有很像的条目。</li>
+  <li><b>最近邻</b>：总能给出答案，但答案会<b>跳变</b>。慢慢拖动 query 越过两个条目的"分界线"，颜色会突然切换，所以没有梯度。</li>
+  <li><b>软查找</b>：颜色<b>连续地</b>变化，这就是可导的原因。温度越低越接近最近邻，越高越接近"所有颜色的平均"。</li>
+ </ul>
+</div></section>
+
+<section id="sentence" class="band"><div class="wrap">
+ <h2>句子自己就是字典：hungry cat eats fresh fish</h2>
+ <p>点一个词，让它当 <b>Query</b>。弧线表示它的注意力分给了谁，越粗分得越多。下面的每个矩阵都会实时重算。<b>虚线框的格子可以点</b>：点一下就在 0 和 1 之间切换，你可以亲手改 W<sub>Q</sub>、W<sub>K</sub>、W<sub>V</sub>。</p>
+ <p class="cap">X 的 7 个特征：名词、动词、形容词（词性）；动物、食物（这个词<b>是</b>什么）；→动物、→食物（这个词<b>描述或需要</b>什么）。与 notebook 第 3 节的 noun … →food 一一对应。</p>
+ <div class="stage" id="st"><svg id="st-svg" aria-hidden="true"></svg><div class="chips" id="st-chips"></div></div>
+ <div class="two" style="margin-top:22px">
+  <div>
+   <h3>投影方式</h3>
+   <div class="btns" id="st-modes">
+    <button data-m="qk" aria-pressed="true">形容词找名词</button><button data-m="swap" aria-pressed="false">交换 W<sub>Q</sub> 和 W<sub>K</sub></button><button data-m="none" aria-pressed="false">不投影：Q = K = X</button>
+   </div>
+   <div class="ctl"><label for="st-s">放大倍数（=1/T）</label><input id="st-s" type="range" min="0.2" max="6" step="0.1" value="3"><output id="st-sv"></output></div>
+  </div>
+  <div class="say" id="st-say"></div>
+ </div>
+ <div class="mats" id="st-mats"></div>
+ <div class="info" id="st-info">把鼠标移到 S 矩阵的格子上（手机上点一下），可以看到这个分数是怎么算出来的。</div>
+ <ul class="try" style="max-width:900px">
+  <li>选"不投影"：S 变成对称矩阵，对角线最大，hungry 和 cat 的分数是 0。直接用 X 匹配不了"需要动物"和"是动物"。</li>
+  <li>选"交换 W<sub>Q</sub> 和 W<sub>K</sub>"：S 正好<b>转置</b>，关系的方向反了，变成名词去找形容词。</li>
+  <li>在 W<sub>Q</sub> 里把 <b>→食物</b> 行、<b>食物?</b> 列的 1 点掉：fresh 和 eats 不再找食物，看看它们的注意力怎么变。</li>
+  <li>在 W<sub>V</sub> 里加一个 1，把 <b>形容</b> 行连到"是动物"列：Key 和 Query 都没变，注意力 A 不变，只有输出 O 变了。<b>Value 只决定交出什么。</b></li>
+ </ul>
+</div></section>
+
+<section id="shapes" class="band"><div class="wrap">
+ <h2>公式与形状</h2>
+ <p>n 个词、每个词 d<sub>model</sub> 维时（上面的例子是 n=5、d<sub>model</sub>=7、d<sub>k</sub>=3、d<sub>v</sub>=2）：</p>
+ <div class="scroll"><table>
+  <thead><tr><th>步骤</th><th>公式</th><th>形状</th><th>PyTorch</th></tr></thead>
+  <tbody>
+   <tr><td>投影</td><td>Q = XW<sub>Q</sub>，K = XW<sub>K</sub>，V = XW<sub>V</sub></td><td>(n, d<sub>k</sub>)，(n, d<sub>k</sub>)，(n, d<sub>v</sub>)</td><td><code>Q = self.W_q(X)</code></td></tr>
+   <tr><td>打分</td><td>S = QK<sup>⊤</sup> / √d<sub>k</sub></td><td>(n, n)，行 = 谁在找，列 = 被找的</td><td><code>S = Q @ K.transpose(-2, -1) / d_k**0.5</code></td></tr>
+   <tr><td>归一化</td><td>A = softmax(S)，按行</td><td>(n, n)，每行和为 1</td><td><code>A = torch.softmax(S, dim=-1)</code></td></tr>
+   <tr><td>读取</td><td>O = AV</td><td>(n, d<sub>v</sub>)，每个词一个新向量</td><td><code>O = A @ V</code></td></tr>
+  </tbody>
+ </table></div>
+ <p style="margin-top:16px">本页的"放大倍数"扮演的就是 1/√d<sub>k</sub> 的角色。为什么标准做法恰好是 √d<sub>k</sub>？这是第 2 课的内容。</p>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">配套 notebook：<code>lessons/L01_qkv_soft_lookup.ipynb</code>。句子例子的特征和权重与 notebook 第 3 节完全一致；体重是大致数值，仅作示意。</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const f2=x=>(x<0?'−':'')+Math.abs(x).toFixed(2);
+const sgn=x=>(x>=0?'+':'−')+Math.abs(x).toFixed(2);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const softmax=(s,T)=>{const z=s.map(x=>x/T),m=Math.max(...z),e=z.map(x=>Math.exp(x-m)),S=e.reduce((a,b)=>a+b,0);return e.map(x=>x/S)};
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,x,k)=>s+x*B[k][j],0)));
+const tr=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+function frame(svg,R,pad=28){const W=svg.clientWidth,H=svg.clientHeight,k=(Math.min(W,H)/2-pad)/R;return{W,H,k,X:x=>W/2+x*k,Y:y=>H/2-y*k,inv:(px,py)=>[(px-W/2)/k,(H/2-py)/k]}}
+
+/* ================= 硬查找 vs 软查找 ================= */
+const ent=[{n:'猫',k:[0.9,0.6],c:[242,140,40],kg:4},{n:'狗',k:[0.8,0.2],c:[139,90,43],kg:30},{n:'老虎',k:[0.6,-0.7],c:[227,193,27],kg:200},{n:'汽车',k:[-0.8,-0.4],c:[227,18,11],kg:1500},{n:'自行车',k:[-0.6,0.5],c:[46,111,142],kg:15}];
+const R=1.4,HARD=0.1;let lq=[0.8,-0.1],mode='soft',LT=Math.exp(-1.2);
+const lkSvg=$('lk-svg');
+const lkPresets=[['狐狸 (0.8, −0.1)',[0.8,-0.1]],['正好是猫',[0.9,0.6]],['小猫 (0.85, 0.7)',[0.85,0.7]],['两者之间',[0.1,0.55]]];
+$('lk-presets').innerHTML=lkPresets.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
+$('lk-presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lq=lkPresets[+b.dataset.p][1].slice();drawLk()});
+$('lk-modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;[...$('lk-modes').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawLk()});
+$('lk-T').addEventListener('input',e=>{LT=Math.exp(+e.target.value);drawLk()});
+function lookup(){
+ const s=ent.map(e=>dot(lq,e.k));
+ if(mode==='soft')return{s,w:softmax(s,LT)};
+ if(mode==='nn'){const i=s.indexOf(Math.max(...s));return{s,w:s.map((_,j)=>j===i?1:0)}}
+ const i=ent.findIndex(e=>Math.hypot(e.k[0]-lq[0],e.k[1]-lq[1])<HARD);
+ return{s,w:i<0?null:ent.map((_,j)=>j===i?1:0)};
+}
+function drawLk(){
+ const F=frame(lkSvg,R),{s,w}=lookup();
+ let g='';
+ for(let v=-1.5;v<=1.5;v+=0.5)g+=`<line x1="${F.X(v)}" y1="0" x2="${F.X(v)}" y2="${F.H}" stroke="var(--grid)"/><line x1="0" y1="${F.Y(v)}" x2="${F.W}" y2="${F.Y(v)}" stroke="var(--grid)"/>`;
+ g+=`<line x1="0" y1="${F.Y(0)}" x2="${F.W}" y2="${F.Y(0)}" stroke="var(--rule)" stroke-width="1.5"/><line x1="${F.X(0)}" y1="0" x2="${F.X(0)}" y2="${F.H}" stroke="var(--rule)" stroke-width="1.5"/>`;
+ g+=`<text x="${F.W-10}" y="${F.Y(0)+22}" text-anchor="end" fill="var(--muted)">动物 →</text><text x="10" y="${F.Y(0)-10}" fill="var(--muted)">← 机器</text><text x="${F.X(0)+8}" y="22" fill="var(--muted)">↑ 小巧可爱</text><text x="${F.X(0)+8}" y="${F.H-12}" fill="var(--muted)">↓ 大而危险</text>`;
+ if(mode==='nn'){ // 最近邻的分界：画出每个格点属于哪个条目的淡色块
+  const step=Math.max(10,Math.round(F.W/40));
+  for(let px=0;px<F.W;px+=step)for(let py=0;py<F.H;py+=step){const d=F.inv(px+step/2,py+step/2),sc=ent.map(e=>dot(d,e.k)),i=sc.indexOf(Math.max(...sc));g+=`<rect x="${px}" y="${py}" width="${step}" height="${step}" fill="rgb(${ent[i].c})" fill-opacity=".09"/>`}
+ }
+ const o=w?ent.reduce((a,e,i)=>[a[0]+w[i]*e.k[0],a[1]+w[i]*e.k[1]],[0,0]):null;
+ ent.forEach((e,i)=>{
+  const wi=w?w[i]:0,x=F.X(e.k[0]),y=F.Y(e.k[1]),r=7+20*Math.sqrt(wi),dx=e.k[0]>=0?1:-1;
+  if(w&&wi>0.005)g+=`<line x1="${F.X(lq[0])}" y1="${F.Y(lq[1])}" x2="${x}" y2="${y}" stroke="rgb(${e.c})" stroke-opacity="${0.2+0.6*wi}" stroke-width="${1+10*wi}" stroke-linecap="round"/>`;
+  if(mode==='hard')g+=`<circle cx="${x}" cy="${y}" r="${HARD*F.k}" fill="none" stroke="var(--muted)" stroke-dasharray="3 4"/>`;
+  g+=`<circle cx="${x}" cy="${y}" r="${r}" fill="rgb(${e.c})" stroke="var(--bg)" stroke-width="2"/>`;
+  g+=`<text x="${x+dx*(r+6)}" y="${y+5}" text-anchor="${dx>0?'start':'end'}">${e.n}${w?' '+(wi*100).toFixed(0)+'%':''}</text>`;
+ });
+ g+=`<circle cx="${F.X(lq[0])}" cy="${F.Y(lq[1])}" r="10" fill="var(--red)" stroke="var(--bg)" stroke-width="2.5"/><text x="${F.X(lq[0])+14}" y="${F.Y(lq[1])-12}" fill="var(--red)" style="font-weight:600">query</text>`;
+ lkSvg.innerHTML=g;
+ $('lk-T').disabled=mode!=='soft';$('lk-Tv').textContent=mode==='soft'?LT.toFixed(2):'—';
+ $('lk-rows').innerHTML=`<div class="row h"><span>条目</span><span class="num">q·k</span><span>权重</span><span class="num">%</span></div>`+ent.map((e,i)=>`<div class="row"><span class="n">${e.n}</span><span class="num ${s[i]>=0?'pos':'neg'}">${sgn(s[i])}</span><span class="bar"><span style="width:${w?(w[i]*100).toFixed(1):0}%;background:rgb(${e.c})"></span></span><span class="num">${w?(w[i]*100).toFixed(1):'—'}</span></div>`).join('');
+ const sw=$('lk-sw');
+ if(!w){sw.className='sw err';sw.style.background='';sw.textContent='KeyError';
+  $('lk-say').innerHTML=`<b>查不到</b>：query = (${f2(lq[0])}, ${f2(lq[1])}) 没有和任何 key 完全相等。硬查找只认"相等"，再像也不行。`;return}
+ const col=[0,1,2].map(j=>Math.round(ent.reduce((a,e,i)=>a+w[i]*e.c[j],0))),kg=Math.pow(10,ent.reduce((a,e,i)=>a+w[i]*Math.log10(e.kg),0));
+ sw.className='sw';sw.style.background=`rgb(${col})`;sw.textContent='';
+ const top=w.indexOf(Math.max(...w));
+ $('lk-say').innerHTML=mode==='soft'
+  ?`输出 = 所有 Value 按权重混合。最多来自 <b>${ent[top].n}</b>（${(w[top]*100).toFixed(0)}%）。<br>混合出的颜色在左边；体重估计 ≈ <b>${kg<100?kg.toFixed(1):kg.toFixed(0)} kg</b>（对 log 体重加权平均）。`
+  :mode==='nn'?`只取分数最高的 <b>${ent[top].n}</b>，体重 = ${ent[top].kg} kg。淡色块是每个条目"赢"的区域，越过边界时答案会突然跳变。`
+  :`查到了 <b>${ent[top].n}</b>，体重 = ${ent[top].kg} kg。`;
+}
+{let drag=false;const pt=e=>{const r=lkSvg.getBoundingClientRect();return frame(lkSvg,R).inv(e.clientX-r.left,e.clientY-r.top)};
+ const mv=e=>{const d=pt(e);lq=[clamp(d[0],-R,R),clamp(d[1],-R,R)];drawLk()};
+ lkSvg.addEventListener('pointerdown',e=>{drag=true;lkSvg.setPointerCapture(e.pointerId);mv(e);e.preventDefault()});
+ lkSvg.addEventListener('pointermove',e=>{if(drag)mv(e)});
+ lkSvg.addEventListener('pointerup',()=>drag=false);lkSvg.addEventListener('pointercancel',()=>drag=false);
+ lkSvg.addEventListener('keydown',e=>{const k={ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];if(!k)return;lq=[clamp(lq[0]+k[0],-R,R),clamp(lq[1]+k[1],-R,R)];drawLk();e.preventDefault()});}
+const roLk=new ResizeObserver(drawLk);roLk.observe(lkSvg);
+
+/* ================= 句子里的 Q/K/V ================= */
+const toks=['hungry','cat','eats','fresh','fish'],pos=['形容词','名词','动词','形容词','名词'];
+const feats=['名词','动词','形容','动物','食物','→动物','→食物'];
+const X=[[0,0,1,0,0,1,0],[1,0,0,1,0,0,0],[0,1,0,0,0,1,1],[0,0,1,0,0,0,1],[1,0,0,0,1,0,0]];
+const zeros=(r,c)=>Array.from({length:r},()=>Array(c).fill(0));
+const BQ=zeros(7,3);BQ[1][0]=1;BQ[2][0]=1;BQ[5][1]=1;BQ[6][2]=1;
+const BK=zeros(7,3);BK[0][0]=1;BK[3][1]=1;BK[4][2]=1;
+const BV=zeros(7,2);BV[3][0]=1;BV[4][1]=1;
+const I7=Array.from({length:7},(_,i)=>Array.from({length:7},(_,j)=>i===j?1:0));
+const qkColsMatch=['名词?','动物?','食物?'],vCols=['是动物','是食物'];
+const copy=M=>M.map(r=>r.slice());
+let WQ=copy(BQ),WK=copy(BK),WV=copy(BV),qkCols=qkColsMatch,sel=0,scale=3,pick=null,smode='qk';
+function setMode(m){
+ smode=m;
+ if(m==='qk'){WQ=copy(BQ);WK=copy(BK);qkCols=qkColsMatch}
+ if(m==='swap'){WQ=copy(BK);WK=copy(BQ);qkCols=qkColsMatch}
+ if(m==='none'){WQ=copy(I7);WK=copy(I7);qkCols=feats}
+ [...$('st-modes').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));
+ drawSt();
+}
+$('st-modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+$('st-s').addEventListener('input',e=>{scale=+e.target.value;drawSt()});
+$('st-chips').innerHTML=toks.map((t,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===sel}">${t}<small>${pos[i]}</small></button>`).join('');
+$('st-chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;sel=+b.dataset.i;drawSt()});
+function compute(){
+ const Q=mm(X,WQ),K=mm(X,WK),V=mm(X,WV),S=mm(Q,tr(K)),A=S.map(r=>softmax(r.map(x=>x*scale),1)),O=mm(A,V);
+ return{Q,K,V,S,A,O};
+}
+const fmtc=v=>Math.abs(v-Math.round(v))<1e-9?String(Math.round(v)):v.toFixed(2).replace(/^0\./,'.').replace(/^-0\./,'−.');
+function mat(id,title,shape,M,rl,cl,opt={}){
+ const mx=opt.max||Math.max(1e-9,...M.flat().map(Math.abs)),cols=M[0].length;
+ let h=`<div class="mat"><h4>${title} <span>${shape}</span></h4><div class="mg" style="grid-template-columns:auto repeat(${cols},auto)"><span></span>${cl.map(c=>`<span class="t" title="${c}">${c}</span>`).join('')}`;
+ M.forEach((r,i)=>{
+  h+=`<span class="l">${rl[i]}</span>`;
+  r.forEach((v,j)=>{
+   const p=Math.round(100*Math.min(1,Math.abs(v)/mx)*0.85),bg=v===0?'var(--grid)':`color-mix(in srgb,var(${opt.c||'--slate'}) ${p}%,var(--bg))`;
+   const cls=['c',opt.edit?'edit':'',opt.hot?'hot':'',opt.selRow===i?'sel':'',opt.pick&&opt.pick[0]===i&&opt.pick[1]===j?'pick':''].join(' ');
+   h+=`<span class="${cls}" data-m="${id}" data-i="${i}" data-j="${j}" style="background:${bg};color:${p>50?'#fff':'var(--ink)'}">${fmtc(v)}</span>`;
+  });
+ });
+ return h+'</div></div>';
+}
+const op=t=>`<div class="op">${t}</div>`;
+function drawSt(){
+ const {Q,K,V,S,A,O}=compute(),dk=qkCols.length;
+ [...$('st-chips').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===sel));
+ $('st-sv').textContent='×'+scale.toFixed(1);
+ const pk=pick&&pick[0]<5&&pick[1]<5?pick:null;
+ $('st-mats').innerHTML=
+  mat('X','X','5×7',X,toks,feats,{selRow:sel})+
+  mat('WQ','W<sub>Q</sub>',`7×${dk}`,WQ,feats,qkCols,{edit:1,c:'--red'})+
+  mat('WK','W<sub>K</sub>',`7×${dk}`,WK,feats,qkCols,{edit:1})+
+  mat('WV','W<sub>V</sub>','7×2',WV,feats,vCols,{edit:1,c:'--gold'})+
+  mat('Q','Q = XW<sub>Q</sub>',`5×${dk}`,Q,toks,qkCols,{selRow:sel,c:'--red',pick:pk?[pk[0],-1]:null})+
+  mat('K','K = XW<sub>K</sub>',`5×${dk}`,K,toks,qkCols,{selRow:pk?pk[1]:-1})+
+  mat('S','S = QK<sup>⊤</sup>','5×5',S,toks,toks,{selRow:sel,hot:1,pick:pk})+
+  mat('A',`A = softmax(${scale.toFixed(1)}·S)`,'5×5',A,toks,toks,{selRow:sel,max:1})+
+  mat('V','V = XW<sub>V</sub>','5×2',V,toks,vCols,{c:'--gold'})+
+  mat('O','O = AV','5×2',O,toks,vCols,{selRow:sel,max:1,c:'--gold'});
+ const q=Q[sel],seek=q.map((v,j)=>v?qkCols[j].replace('?',''):null).filter(Boolean),a=A[sel],top=a.indexOf(Math.max(...a)),flat=Math.max(...a)-Math.min(...a)<1e-6;
+ $('st-say').innerHTML=`<b>${toks[sel]}</b> 的 query = [${q.map(fmtc).join(', ')}]：${seek.length?'它在找 '+seek.join('、'):'全是 0，它什么都不找'}。<br>`+
+  (flat?`所有分数都一样，注意力<b>均匀</b>地分给 5 个词（各 20%）。`:`它最关注 <b>${toks[top]}</b>（${(a[top]*100).toFixed(0)}%）。`)+
+  `<br>读到的内容 O = [${O[sel].map(v=>v.toFixed(2)).join(', ')}]（${vCols.join('、')}）。`;
+ drawArcs(A[sel]);
+}
+function drawArcs(a){
+ const st=$('st'),svg=$('st-svg'),r0=st.getBoundingClientRect(),ch=[...$('st-chips').children].map(b=>b.getBoundingClientRect());
+ const sx=ch[sel].left+ch[sel].width/2-r0.left,sy=ch[sel].top-r0.top;
+ let g=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--red)"/></marker></defs>`;
+ ch.forEach((c,i)=>{
+  const w=a[i];if(w<0.005)return;
+  const tx=c.left+c.width/2-r0.left,ty=c.top-r0.top,sw=i===sel?1.5+7*w:1.5+14*w,op=0.25+0.7*w;
+  let d,lx,ly;
+  if(i===sel){d=`M${sx-22},${sy} C${sx-60},${sy-95} ${sx+60},${sy-95} ${sx+22},${sy}`;lx=sx;ly=sy-80}
+  else{const hgt=Math.min(sy-14,30+Math.abs(tx-sx)*0.45),mx=(sx+tx)/2;d=`M${sx},${sy} Q${mx},${sy-2*hgt} ${tx},${ty}`;lx=mx;ly=sy-hgt-8}
+  g+=`<path d="${d}" fill="none" stroke="var(--red)" stroke-opacity="${op}" stroke-width="${sw}" stroke-linecap="round" marker-end="url(#ah)"/>`;
+  if(w>=0.03)g+=`<text x="${lx}" y="${ly}" text-anchor="middle" style="font-weight:600">${(w*100).toFixed(0)}%</text>`;
+ });
+ svg.innerHTML=g;
+}
+$('st-mats').addEventListener('click',e=>{
+ const c=e.target.closest('.c');if(!c)return;const m=c.dataset.m,i=+c.dataset.i,j=+c.dataset.j;
+ if(m==='WQ'||m==='WK'||m==='WV'){const M={WQ,WK,WV}[m];M[i][j]=M[i][j]?0:1;drawSt();return}
+ if(m==='S'){pick=[i,j];sel=i;drawSt();showS(i,j)}
+ if(m==='X'||m==='A'||m==='O'||m==='Q'){sel=i;drawSt()}
+});
+$('st-mats').addEventListener('pointerover',e=>{const c=e.target.closest('.c[data-m="S"]');if(c&&e.pointerType==='mouse')showS(+c.dataset.i,+c.dataset.j)});
+function showS(i,j){
+ const {Q,K,S}=compute(),terms=Q[i].map((v,k)=>`${fmtc(v)}×${fmtc(K[j][k])}`).join(' + ');
+ $('st-info').innerHTML=`S[<b>${toks[i]}</b>, ${toks[j]}] = q<sub>${toks[i]}</sub> · k<sub>${toks[j]}</sub> = ${terms} = <b>${fmtc(S[i][j])}</b>　　对比 S[${toks[j]}, ${toks[i]}] = ${fmtc(S[j][i])}${S[i][j]!==S[j][i]?'（不对称：关系有方向）':''}`;
+}
+const roSt=new ResizeObserver(()=>drawArcs(compute().A[sel]));roSt.observe($('st'));
+drawSt();
+}
+</script>
+</body>
+</html>
