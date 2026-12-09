@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>√d 缩放实验室</title>
+<meta name="claude:search" content="An interactive Chinese-language lab on why attention divides by the square root of d_k. Slide the dimension from 2 to 4096 and switch between no scaling, divide by square root of d and divide by d to watch the score histogram, the attention distribution and the softmax Jacobian change; then stretch a set of scores to see the gradient signal vanish as softmax saturates. A math explainer with live charts and heatmaps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE everyday learning: calm, precise, a lab sheet that moves (same system as lessons 0 and 1)
+   IDEA a lab bench with one dial (the width d) and three instruments wired to it: score spread, attention shape, gradient channel
+   PICTURE the live score histogram over the attention bars, with the Jacobian heatmap fading as softmax saturates
+   COLOUR white ground, ink #121212; red = no scaling, slate = ÷√d, gold = ÷d; pale #e3ecf0 panels
+   TYPE Source Serif 4 / Noto Serif SC display + Inter / Noto Sans SC text
+   LAYOUT laptop: instruments left, dial and gauges right; phone: stacked, controls after the picture */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eff2);--muted:light-dark(#4b5961,#a3b4bd);
+--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#7db8d4);--gold:light-dark(#c98a00,#f2b705);
+--panel:light-dark(#e3ecf0,#18262d);--rule:light-dark(#c6d3da,#2e3f48);--grid:light-dark(#e9eff2,#1c2a31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4","Noto Serif SC","Songti SC",serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:6px}
+h3{margin:0 0 8px;font-size:16px}
+p{margin:.4em 0;max-width:70ch}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 12px;margin-bottom:14px}
+.lead{font-size:18px;color:var(--muted);margin-top:10px}
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;font-size:15px}
+.chain b{background:var(--panel);padding:4px 10px;border-radius:4px;font-weight:600}
+.chain i{font-style:normal;color:var(--muted)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:4px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start;margin-top:18px}
+.card{border:1px solid var(--rule);border-radius:6px;padding:12px 14px;margin-bottom:14px}
+.card h3{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* card title */
+.card h3 b{font-weight:600}
+.card h3 span{font-weight:400;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.fig{position:relative;width:100%;height:190px}
+.fig.tall{height:220px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+svg text{font:13px Inter,"Noto Sans SC",sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.cap{font-size:14px;color:var(--muted);margin-top:6px}
+.panel{background:var(--panel);border-radius:6px;padding:16px 18px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{border-color:var(--slate)}
+button[aria-pressed=true]{color:#fff;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) 4.6em;gap:10px;align-items:center;margin:6px 0 10px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0;background:transparent}
+.big{font-family:"Source Serif 4","Noto Serif SC",serif;font-size:clamp(40px,6vw,60px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.gauge{background:var(--bg);border-radius:6px;padding:10px 12px}
+.gauge small{display:block;color:var(--muted);font-size:13px;line-height:1.3}
+.gauge b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:4px}
+.meter{height:6px;background:var(--grid);border-radius:3px;margin-top:6px;overflow:hidden}
+.meter span{display:block;height:100%;transition:width .15s}
+.say{font-size:15px}
+.say b{color:var(--red)}
+.jgrid{display:grid;gap:1px;width:100%;max-width:320px;aspect-ratio:1/1}
+.jgrid span{border-radius:1px}
+.jwrap{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.legend{font-size:13px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:2.4em 3.8em minmax(0,1fr) 4.4em;gap:10px;align-items:center;font-variant-numeric:tabular-nums;font-size:15px}
+.row.h{font-size:13px;color:var(--muted)}
+.num{text-align:right;white-space:nowrap}
+.bar{height:18px;background:var(--grid);border-radius:3px;overflow:hidden;position:relative}
+.bar span{position:absolute;top:0;bottom:0;transition:width .12s,left .12s}
+.j5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;font-variant-numeric:tabular-nums;max-width:340px}
+.j5 span{height:40px;display:flex;align-items:center;justify-content:center;font-size:13px;border-radius:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+footer{color:var(--muted);font-size:14px}
+ul.try{padding-left:1.2em;margin:10px 0 0}ul.try li{margin:4px 0}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.gauges{grid-template-columns:minmax(0,1fr)}.gauge{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px}.gauge .meter{grid-column:1/3}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.meter span,.bar span{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">第 2 课 · 交互实验室</span>
+  <h1>为什么要除以 √d：一个旋钮，三个后果</h1>
+  <p class="lead">维度 d 越大，随机向量的点积越"夸张"。softmax 随之饱和，梯度消失。拖动下面的维度旋钮，三种缩放方式各会怎样。</p>
+  <div class="chain"><b>点积方差 = d</b><i>→</i><b>softmax 饱和</b><i>→</i><b>雅可比 J → 0</b><i>→</i><b>W<sub>Q</sub>、W<sub>K</sub> 学不动</b></div>
+ </div>
+</header>
+<nav><div class="scroll"><a href="#width">维度旋钮</a><a href="#jacobian">雅可比实验室</a><a href="#summary">三种缩放对比</a></div></nav>
+
+<section id="width" class="band"><div class="wrap">
+ <h2>拖动 d，看三台仪器同时变化</h2>
+ <p>页面预先抽好 200 组随机的 q 和 16 个 key，分量都服从 N(0,1)。拖动维度时，使用的是同一批向量的前 d 个分量，所以你看到的是<b>同一组数据</b>在不同维度和缩放方式下的样子。</p>
+ <div class="two">
+  <div>
+   <div class="card"><h3><b>① 分数分布：3200 个 q·k</b> <span id="h-std"></span></h3><div class="fig"><svg id="hist" role="img" aria-label="分数直方图"></svg></div></div>
+   <div class="card"><h3><b>② 一个 query 对 16 个 key 的注意力</b> <span id="b-max"></span></h3><div class="fig"><svg id="bars" role="img" aria-label="注意力权重柱状图"></svg></div></div>
+   <div class="card"><h3><b>③ 梯度通道：这次抽样的 softmax 雅可比矩阵 J（16×16）</b> <span id="j-norm"></span></h3>
+    <div class="jwrap"><div class="jgrid" id="jgrid" style="grid-template-columns:repeat(16,minmax(0,1fr))"></div>
+     <p class="cap" style="flex:1 1 200px;margin:0">每个格子是 ∂w<sub>i</sub>/∂s<sub>j</sub>。红色为正（对角线），蓝色为负。<b>颜色越淡，能传回去的梯度越少</b>；全部褪成底色时，模型就收不到"该往哪看"的信号了。</p></div>
+   </div>
+  </div>
+  <div>
+   <div class="panel">
+    <div class="ctl"><label for="d">维度 d</label><input id="d" type="range" min="1" max="12" step="1" value="6"><output id="dv"></output></div>
+    <h3>缩放方式</h3>
+    <div class="btns" id="modes"><button data-m="none" aria-pressed="true" style="--c:var(--red)">不缩放</button><button data-m="sqrt" aria-pressed="false" style="--c:var(--slate)">÷ √d</button><button data-m="lin" aria-pressed="false" style="--c:var(--gold)">÷ d</button></div>
+    <div class="gauges">
+     <div class="gauge"><small>平均最大权重</small><b id="g1"></b><div class="meter"><span id="m1"></span></div></div>
+     <div class="gauge"><small>注意力有效分散到几个 key（e<sup>熵</sup>，最多 16）</small><b id="g2"></b><div class="meter"><span id="m2"></span></div></div>
+     <div class="gauge"><small>平均 ‖J‖（梯度通道宽度）</small><b id="g3"></b><div class="meter"><span id="m3"></span></div></div>
+    </div>
+    <div class="say" id="say"></div>
+    <div class="fig tall" style="margin-top:14px"><svg id="curve" role="img" aria-label="三种缩放下平均最大权重随维度的变化"></svg></div>
+    <div class="legend"><span><i style="background:var(--red)"></i>不缩放</span><span><i style="background:var(--slate)"></i>÷ √d</span><span><i style="background:var(--gold)"></i>÷ d</span><span>纵轴：平均最大权重；竖线为当前 d</span></div>
+   </div>
+   <ul class="try">
+    <li>选"不缩放"，把 d 从 2 拖到 4096：直方图越摊越宽，注意力变成一根柱子，J 褪成一片空白。</li>
+    <li>选"÷ √d"再拖一遍：三台仪器几乎<b>纹丝不动</b>。这就是 √d 的意义：分布形状与宽度无关。</li>
+    <li>选"÷ d"：分数挤成一根细线，注意力趋于均匀，什么都分不出来。</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="jacobian" class="band"><div class="wrap">
+ <h2>雅可比实验室：梯度信号是怎么消失的</h2>
+ <p>五个分数，形状固定为 [1, 0.6, 0.2, −0.3, −0.8]，用"拉开倍数"整体放大，相当于 d 变大。假设训练信号说"<b>应该多看看第 3 个 key</b>"（损失对 w<sub>3</sub> 的梯度为 −1）。经过 softmax 往回传，分数能收到多大的推力？</p>
+ <div class="two">
+  <div>
+   <div class="ctl"><label for="c">拉开倍数</label><input id="c" type="range" min="-1.2" max="3.4" step="0.01" value="0"><output id="cv"></output></div>
+   <div class="card"><h3><b>权重 w = softmax(c · s)</b></h3><div class="rows" id="wrows"></div></div>
+   <div class="card"><h3><b>传回分数的梯度 −∂L/∂s = J·e<sub>3</sub></b> <span id="gsum"></span></h3><div class="rows" id="grows"></div>
+    <p class="cap">正值（向右）表示"把这个分数调高"。第 3 个 key 应该得到正推力，其余应该得到负推力。拉开倍数越大，所有推力都趋近于 0。</p></div>
+  </div>
+  <div>
+   <div class="card"><h3><b>雅可比 J = diag(w) − wwᵀ</b> <span id="j5n"></span></h3><div class="j5" id="j5"></div>
+    <p class="cap">对角线 w<sub>i</sub>(1−w<sub>i</sub>)，非对角线 −w<sub>i</sub>w<sub>j</sub>。每行和恒为 0，因为分数一起加常数不改变 softmax。</p></div>
+   <div class="card"><h3><b>两项时：w₁ = sigmoid(Δ)，斜率 = w₁(1 − w₁)</b></h3><div class="fig"><svg id="sig" role="img" aria-label="sigmoid 曲线和当前切线"></svg></div>
+    <p class="cap">红点是第 1、2 个 key 的分数差 Δ 在曲线上的位置，红线是切线。切线越平，梯度越小，最陡时斜率为 0.25。</p></div>
+  </div>
+ </div>
+</div></section>
+
+<section id="summary" class="band"><div class="wrap">
+ <h2>三种缩放，一张表</h2>
+ <div class="scroll"><table>
+  <thead><tr><th>缩放</th><th>分数方差</th><th>d 很大时的注意力</th><th>梯度</th><th>notebook 训练实验（d<sub>k</sub>=1024，达到 90%）</th></tr></thead>
+  <tbody>
+   <tr><td style="color:var(--red);font-weight:600">不缩放</td><td>d</td><td>one-hot，锁定在一个随机的 key 上</td><td>J → 0，通过 softmax 的信号消失；SGD 下来回振荡</td><td>约 270 步</td></tr>
+   <tr><td style="color:var(--slate);font-weight:600">÷ √d</td><td>1</td><td>形状与 d 无关</td><td>稳定</td><td>约 60 步</td></tr>
+   <tr><td style="color:var(--gold);font-weight:600">÷ d</td><td>1/d</td><td>趋于均匀，分不清谁是谁</td><td>J 不为 0，但传回 W<sub>Q</sub>、W<sub>K</sub> 的梯度被压小</td><td>约 120 步</td></tr>
+  </tbody>
+ </table></div>
+ <p style="margin-top:16px">前提：q、k 的分量<b>独立</b>、均值 0、方差 1，这在初始化时大致成立。训练后 q 和 k 会对齐，点积按 d 增长，于是有了 QK-Norm、μP（1/d 缩放）、logit soft-capping 等方法，详见 notebook 第 5 节。</p>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">配套 notebook：<code>lessons/L02_scaling_sqrt_dk.ipynb</code>。本页的统计量由浏览器现场模拟（200 次抽样），和 notebook 的结果会有小幅随机差异。</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const N=16,TR=200,DMAX=4096,DS=Array.from({length:12},(_,i)=>2**(i+1));
+const COL={none:'var(--red)',sqrt:'var(--slate)',lin:'var(--gold)'};
+const scaleOf=(m,d)=>m==='none'?1:m==='sqrt'?1/Math.sqrt(d):1/d;
+/* 可复现的随机数：mulberry32 + Box–Muller */
+let seed=12345;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let spare=null;const randn=()=>{if(spare!==null){const v=spare;spare=null;return v}let u=0;while(!u)u=rnd();const r=Math.sqrt(-2*Math.log(u)),a=2*Math.PI*rnd();spare=r*Math.sin(a);return r*Math.cos(a)};
+/* 预计算：每个试次、每个 key，在 d=2,4,...,4096 处的累计点积（前缀和） */
+const S=new Float32Array(DS.length*TR*N);
+const STATS={};let di=5,mode='none',JMAX=1,ready=false;
+const scores=(di,t)=>S.subarray((di*TR+t)*N,(di*TR+t+1)*N);
+function softmax(s,sc){let m=-Infinity;const z=Array.from(s,x=>x*sc);for(const x of z)if(x>m)m=x;const e=z.map(x=>Math.exp(x-m)),Z=e.reduce((a,b)=>a+b,0);return e.map(x=>x/Z)}
+function jnorm(w){let s2=0,a=0,b=0;for(const x of w){a+=(x-x*x)**2;s2+=x*x;b+=x**4}return Math.sqrt(Math.max(0,a+s2*s2-b))}
+function precompute(){const q=new Float32Array(DMAX);
+ for(let t=0;t<TR;t++){for(let i=0;i<DMAX;i++)q[i]=randn();
+  for(let j=0;j<N;j++){let acc=0,di=0;for(let i=0;i<DMAX;i++){acc+=q[i]*randn();if(i+1===DS[di]){S[(di*TR+t)*N+j]=acc;di++}}}}
+/* 每个 (d, 缩放) 的统计 */
+for(const m of ['none','sqrt','lin'])STATS[m]=DS.map((d,di)=>{let mx=0,ent=0,jn=0;
+ for(let t=0;t<TR;t++){const w=softmax(scores(di,t),scaleOf(m,d));mx+=Math.max(...w);let H=0;for(const x of w)if(x>0)H-=x*Math.log(x);ent+=H;jn+=jnorm(w)}
+ return{mx:mx/TR,eff:Math.exp(ent/TR),jn:jn/TR}});
+JMAX=Math.max(...Object.values(STATS).flat().map(s=>s.jn));ready=true;
+}
+
+function drawHist(){
+ const svg=$('hist'),W=svg.clientWidth,H=svg.clientHeight,L=10,R=10,B=24,T=8,RANGE=50,NB=100,bins=new Array(NB).fill(0);
+ const d=DS[di],sc=scaleOf(mode,d);let out=0,sum=0,sum2=0;
+ for(let t=0;t<TR;t++){const s=scores(di,t);for(const v0 of s){const v=v0*sc;sum+=v;sum2+=v*v;let b=Math.floor((v+RANGE)/(2*RANGE)*NB);if(b<0||b>=NB){out++;b=b<0?0:NB-1}bins[b]++}}
+ const n=TR*N,std=Math.sqrt(sum2/n-(sum/n)**2),mx=Math.max(...bins),bw=(W-L-R)/NB;
+ let g='';
+ for(const v of [-50,-25,0,25,50]){const x=L+(v+RANGE)/(2*RANGE)*(W-L-R);g+=`<line x1="${x}" y1="${T}" x2="${x}" y2="${H-B}" stroke="var(--grid)"/>`;if(W>=420||v%50===0)g+=`<text x="${x}" y="${H-6}" text-anchor="middle">${v}</text>`}
+ bins.forEach((c,i)=>{if(!c)return;const h=(H-B-T)*c/mx;g+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(1,bw-0.5)}" height="${h}" fill="${COL[mode]}"/>`});
+ if(out)g+=`<text x="${W-R}" y="${T+14}" text-anchor="end" style="fill:var(--red)">${(out/n*100).toFixed(0)}% 超出 ±50，堆在两端</text>`;
+ svg.innerHTML=g;$('h-std').textContent=`标准差 ${std<10?std.toFixed(2):std.toFixed(1)}`;
+}
+function drawBars(){
+ const svg=$('bars'),W=svg.clientWidth,H=svg.clientHeight,B=8,T=8,w=softmax(scores(di,0),scaleOf(mode,DS[di])),bw=W/N;
+ let g='';for(const v of [0.25,0.5,0.75,1])g+=`<line x1="0" x2="${W}" y1="${T+(H-T-B)*(1-v)}" y2="${T+(H-T-B)*(1-v)}" stroke="var(--grid)"/>`;
+ g+=`<text x="4" y="${T+12}">1.0</text>`;
+ w.forEach((x,i)=>{const h=(H-T-B)*x;g+=`<rect x="${i*bw+bw*0.15}" y="${H-B-h}" width="${bw*0.7}" height="${Math.max(h,1)}" fill="${COL[mode]}" rx="2"/>`});
+ svg.innerHTML=g;$('b-max').textContent=`最大权重 ${Math.max(...w).toFixed(2)}`;
+ const J=[];let jn=0;for(let i=0;i<N;i++)for(let j=0;j<N;j++){const v=(i===j?w[i]:0)-w[i]*w[j];J.push(v);jn+=v*v}
+ $('jgrid').innerHTML=J.map(v=>{const p=Math.min(100,Math.round(Math.abs(v)/0.12*100));return `<span style="background:color-mix(in srgb,${v>=0?'var(--red)':'var(--slate)'} ${p}%,var(--grid))"></span>`}).join('');
+ $('j-norm').textContent=`‖J‖ = ${Math.sqrt(jn).toFixed(3)}`;
+}
+function drawCurve(){
+ const svg=$('curve'),W=svg.clientWidth,H=svg.clientHeight,L=34,R=24,T=10,B=26,X=i=>L+i/(DS.length-1)*(W-L-R),Y=v=>T+(1-v)*(H-T-B);
+ let g='';
+ for(const v of [0,0.25,0.5,0.75,1])g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ DS.forEach((d,i)=>{if(W>=420||i%2===1)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle">${d}</text>`});
+ g+=`<line x1="${X(di)}" x2="${X(di)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+ for(const m of ['lin','sqrt','none']){const pts=STATS[m].map((s,i)=>`${X(i)},${Y(s.mx)}`).join(' ');
+  g+=`<polyline points="${pts}" fill="none" stroke="${COL[m]}" stroke-width="${m===mode?3.5:1.8}" stroke-opacity="${m===mode?1:0.55}"/>`;
+  g+=`<circle cx="${X(di)}" cy="${Y(STATS[m][di].mx)}" r="${m===mode?6:3.5}" fill="${COL[m]}"/>`}
+ svg.innerHTML=g;
+}
+function update(){
+ if(!ready)return;
+ const d=DS[di],st=STATS[mode][di];
+ $('dv').textContent='d = '+d;
+ [...$('modes').children].forEach(b=>{const on=b.dataset.m===mode;b.setAttribute('aria-pressed',on);b.style.background=on?COL[b.dataset.m]:''});
+ $('g1').textContent=st.mx.toFixed(2);$('m1').style.cssText=`width:${st.mx*100}%;background:${COL[mode]}`;
+ $('g2').textContent=st.eff.toFixed(1);$('m2').style.cssText=`width:${st.eff/16*100}%;background:${COL[mode]}`;
+ $('g3').textContent=st.jn.toFixed(3);$('m3').style.cssText=`width:${st.jn/JMAX*100}%;background:${COL[mode]}`;
+ const sd=mode==='none'?Math.sqrt(d):mode==='sqrt'?1:1/Math.sqrt(d);
+ $('say').innerHTML=`理论上分数的标准差 = <b>${sd>=10?sd.toFixed(1):sd.toFixed(2)}</b>。`+
+  (st.mx>0.85?`注意力几乎是 <b>one-hot</b>，而且选中谁完全是随机的；梯度通道快要关闭。`:
+   st.eff>14.5?`注意力几乎<b>均匀</b>，16 个 key 分不出彼此；模型得先把 W<sub>Q</sub>、W<sub>K</sub> 放大很多倍才能变尖。`:
+   `注意力"有主次、但都有份"，梯度通道畅通，是学习的好起点。`);
+ drawHist();drawBars();drawCurve();
+}
+$('d').addEventListener('input',e=>{di=+e.target.value-1;update()});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;update()});
+const ro1=new ResizeObserver(()=>{if(ready){drawHist();drawBars();drawCurve()}});ro1.observe($('hist'));ro1.observe($('curve'));
+
+/* ================= 雅可比实验室 ================= */
+const base=[1,0.6,0.2,-0.3,-0.8];let cc=1;
+function drawJ(){
+ const w=softmax(base,cc),grad=w.map((wi,j)=>(j===2?wi:0)-wi*w[2]);
+ $('cv').textContent='×'+(cc<10?cc.toFixed(2):cc.toFixed(1));
+ $('wrows').innerHTML=`<div class="row h"><span>key</span><span class="num">c·s</span><span>权重</span><span class="num">w</span></div>`+w.map((x,i)=>`<div class="row"><span>${i+1}</span><span class="num">${(base[i]*cc).toFixed(2)}</span><span class="bar"><span style="left:0;width:${x*100}%;background:${i===2?'var(--red)':'var(--slate)'}"></span></span><span class="num">${x.toFixed(3)}</span></div>`).join('');
+ const gm=0.25;
+ $('grows').innerHTML=`<div class="row h"><span>key</span><span></span><span>推力（中线为 0）</span><span class="num">数值</span></div>`+grad.map((g,i)=>{const wpct=Math.min(50,Math.abs(g)/gm*50);return `<div class="row"><span>${i+1}</span><span></span><span class="bar"><span style="left:${g>=0?50:50-wpct}%;width:${wpct}%;background:${g>=0?'var(--red)':'var(--slate)'}"></span><span style="left:50%;width:1px;background:var(--muted)"></span></span><span class="num">${g>=0?'+':'−'}${Math.abs(g).toFixed(3)}</span></div>`}).join('');
+ const gn=Math.sqrt(grad.reduce((a,x)=>a+x*x,0));$('gsum').textContent=`总推力 ${gn.toFixed(3)}`;
+ let jn=0;const cells=[];for(let i=0;i<5;i++)for(let j=0;j<5;j++){const v=(i===j?w[i]:0)-w[i]*w[j];jn+=v*v;cells.push(v)}
+ $('j5').innerHTML=cells.map(v=>{const p=Math.min(90,Math.round(Math.abs(v)/0.25*90));const txt=Math.abs(v)<0.0005?'0':v.toFixed(3).replace('-','−');return `<span style="background:color-mix(in srgb,${v>=0?'var(--red)':'var(--slate)'} ${p}%,var(--grid));color:${p>55?'#fff':'var(--ink)'}">${txt}</span>`}).join('');
+ $('j5n').textContent=`‖J‖ = ${Math.sqrt(jn).toFixed(3)}`;
+ const svg=$('sig'),W=svg.clientWidth,H=svg.clientHeight,L=34,R=10,T=10,B=24,DX=10,X=x=>L+(x+DX)/(2*DX)*(W-L-R),Y=y=>T+(1-y)*(H-T-B),sg=x=>1/(1+Math.exp(-x));
+ let g='';for(const v of [0,0.5,1])g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ for(const v of [-10,-5,0,5,10])g+=`<text x="${X(v)}" y="${H-6}" text-anchor="middle">${v}</text>`;
+ g+=`<rect x="${X(-DX)}" y="${T}" width="${X(-4)-X(-DX)}" height="${H-T-B}" fill="var(--red)" fill-opacity=".07"/><rect x="${X(4)}" y="${T}" width="${X(DX)-X(4)}" height="${H-T-B}" fill="var(--red)" fill-opacity=".07"/>`;
+ let pts=[];for(let x=-DX;x<=DX;x+=0.1)pts.push(`${X(x)},${Y(sg(x))}`);g+=`<polyline points="${pts.join(' ')}" fill="none" stroke="var(--slate)" stroke-width="2.5"/>`;
+ const dl=(base[0]-base[1])*cc,dc=Math.min(DX,dl),y0=sg(dc),sl=y0*(1-y0),h=2.5;
+ g+=`<line x1="${X(dc-h)}" y1="${Y(y0-sl*h)}" x2="${X(dc+h)}" y2="${Y(y0+sl*h)}" stroke="var(--red)" stroke-width="2"/><circle cx="${X(dc)}" cy="${Y(y0)}" r="6" fill="var(--red)"/>`;
+ g+=`<text x="${X(dc)}" y="${Y(y0)+(y0>0.7?22:-12)}" text-anchor="${dc>5?'end':'middle'}" style="fill:var(--ink)">Δ=${dl.toFixed(2)}，斜率 ${sl.toFixed(3)}</text>`;
+ svg.innerHTML=g;
+}
+$('c').addEventListener('input',e=>{cc=Math.exp(+e.target.value);drawJ()});
+const ro2=new ResizeObserver(drawJ);ro2.observe($('sig'));
+$('say').textContent='正在模拟 200 组随机向量……';
+setTimeout(()=>{precompute();update()},30);
+}
+</script>
+</body>
+</html>
