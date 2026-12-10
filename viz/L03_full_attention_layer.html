@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>it 指向谁：两层注意力流水线</title>
+<meta name="claude:search" content="An interactive Chinese-language page for lesson 3 of an attention course. In the sentence 'the animal didn't cross the street because it was too tired / wide', two hand-built self-attention layers decide what 'it' refers to: layer 1 reads the adjective and writes a note through the output projection W_O into the residual stream, layer 2 uses that note to pick animal or street. Switch adjectives, turn off layer 1 or the residual connection, write W_O into the wrong slot, change the softmax sharpness c, and watch the attention bars, the word's 13-slot notebook, the score breakdown and the ablation chart update. An explorable explanation of W_O, residual connections and two-layer composition.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE everyday learning: calm lab sheet, same system as lessons 0–2
+   IDEA an assembly line with a shared notebook: each layer reads a word, then writes one line into "it"'s notebook
+   PICTURE the console: the sentence, two rows of attention bars, and the verdict card that flips when a switch is pulled
+   COLOUR white ground, ink #121212, red for layer 2 / answer, gold for layer 1, slate for structure, pale #e3ecf0 panels
+   TYPE Source Serif 4 / Noto Serif SC display + Inter / Noto Sans SC text
+   LAYOUT laptop: controls + sentence left, verdict + story right; notebook below with notes beside; phone: one column */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eff2);--muted:light-dark(#4b5961,#a3b4bd);
+--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#7db8d4);--gold:light-dark(#b07800,#f2b705);
+--panel:light-dark(#e3ecf0,#18262d);--rule:light-dark(#c6d3da,#2e3f48);--cell:light-dark(#f4f7f9,#141f25);
+--goldbg:light-dark(#fbefd2,#3a2f10);--redbg:light-dark(#fde3e1,#43201d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4","Noto Serif SC","Songti SC",serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}
+h2{font-size:clamp(25px,3.2vw,32px);margin-bottom:8px}
+h3{margin:0 0 8px;font-size:16px}
+p{margin:.45em 0;max-width:70ch}
+a{color:var(--slate)}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--cell);padding:1px 4px;border-radius:3px}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;color:var(--muted);margin-top:8px;max-width:74ch}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:2px;overflow-x:auto;padding:6px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:4px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+section{border-top:1px solid var(--rule)}
+.card{background:var(--panel);border-radius:8px;padding:16px}
+.console{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;margin-top:18px;align-items:start}
+.side{display:grid;gap:16px}
+.foot{color:var(--muted);font-size:15px}
+/* sentence */
+.sent{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
+.w{position:relative;padding:6px 10px 10px;border-radius:6px;background:var(--bg);font-weight:600;font-size:17px;border:2px solid transparent}
+.w.it{border-color:var(--ink)}
+.w u{position:absolute;left:6px;right:6px;height:4px;border-radius:2px;text-decoration:none}
+.w u.l1{bottom:5px;background:var(--gold)}
+.w u.l2{bottom:0;background:var(--red)}
+.adjs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:hover{filter:brightness(1.05)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.adjs small{color:var(--muted);font-size:13px;align-self:center;margin:0 4px}
+.sw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.sw button{display:grid;align-content:center;text-align:left;padding:6px 12px;line-height:1.3}
+.sw button small{font-size:13px;opacity:.8}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+input[type=range]{width:220px;accent-color:var(--red);height:44px}
+.cval{font-weight:600;font-variant-numeric:tabular-nums;min-width:3.2em}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{font-size:14px;min-height:40px;padding:0 10px}
+/* attention bars */
+.layers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:14px}
+.lay{background:var(--bg);border-radius:6px;padding:10px 12px}
+.lay h3{font-size:15px;display:flex;gap:8px;align-items:center}
+.lay h3::before{content:"";width:12px;height:12px;border-radius:2px;background:var(--c)}
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:3px 8px;align-items:center;font-size:14px}
+.bars span{text-align:right;color:var(--muted);white-space:nowrap}
+.bars span.hot{color:var(--ink);font-weight:600}
+.bars i{display:block;height:14px;border-radius:2px;background:var(--c);transition:width .25s}
+.bars b{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;text-align:right}
+.off{color:var(--muted);font-size:15px;padding:20px 0}
+/* verdict */
+.verdict{border-radius:8px;padding:16px;background:var(--panel)}
+.vline{font-family:"Source Serif 4","Noto Serif SC",serif;font-size:clamp(24px,3vw,30px);font-weight:600;line-height:1.2}
+.vline em{font-style:normal;color:var(--red)}
+.vbar{display:grid;grid-template-columns:4.6em minmax(0,1fr) 3.4em;gap:6px 8px;align-items:center;margin-top:12px;font-size:15px}
+.vbar i{display:block;height:20px;border-radius:3px;background:var(--c);transition:width .25s}
+.vbar b{font-variant-numeric:tabular-nums;text-align:right}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:2px 10px;border-radius:999px;margin-top:10px;background:var(--bg)}
+.tag.ok{color:var(--red)}.tag.bad{color:var(--muted)}
+.story{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.story li{background:var(--panel);border-left:4px solid var(--c);border-radius:0 6px 6px 0;padding:8px 12px;font-size:15px}
+.story li.warn{background:var(--redbg)}
+.story b{margin-right:4px}
+/* notebook */
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:16px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{padding:5px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td:first-child,th:first-child{text-align:left}
+.nb td.v{position:relative;width:5.6em}
+.nb td.v div{position:absolute;inset:3px 4px;border-radius:3px;background:var(--slate);opacity:var(--o);z-index:0}
+.nb td.v span{position:relative;z-index:1}
+.nb td.v.w1 div{background:var(--gold)}.nb td.v.w2 div{background:var(--red)}
+.nb td.v.lost span{text-decoration:line-through;color:var(--red)}
+.nb tr.g td{background:var(--cell);font-size:12px;color:var(--muted);font-weight:600;padding:3px 8px;text-align:left}
+.nb td.sl{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.nb td.sl small{display:block;font-family:Inter,"Noto Sans SC",sans-serif;color:var(--muted);font-size:12px;white-space:normal}
+.note{background:var(--panel);border-radius:8px;padding:12px 14px}
+.note+.note{margin-top:12px}
+.key{display:flex;gap:16px;font-size:14px;color:var(--muted);flex-wrap:wrap;margin-top:8px}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--c);margin-right:6px;transform:translateY(1px)}
+/* circuit cards */
+.circ{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.circ .card{border-top:4px solid var(--c)}
+.circ ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.circ li{margin:3px 0}
+.circ li.bad{color:var(--red);font-weight:600}
+.circ h3 small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.arrow{font-weight:600;color:var(--muted)}
+/* score table */
+.calc td.hl{font-weight:600}
+.calc tr.top td{background:var(--redbg)}
+/* ablation chart */
+.abl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center;margin-top:12px}
+.abl button{justify-self:stretch;text-align:left;font-size:14px;min-height:44px}
+.abl .pair{display:grid;gap:3px}
+.abl .pair div{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:6px;align-items:center;font-size:13px}
+.abl .pair i{display:block;height:12px;border-radius:2px;background:var(--c)}
+.abl .pair b{font-variant-numeric:tabular-nums;text-align:right}
+.fig{position:relative;height:260px;background:var(--panel);border-radius:8px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,"Noto Sans SC",sans-serif;fill:var(--muted)}
+.formula{font-family:"Source Serif 4","Noto Serif SC",serif;font-size:clamp(18px,2.4vw,24px);background:var(--panel);border-radius:8px;padding:14px 18px;overflow-x:auto;white-space:nowrap}
+.formula .r{color:var(--gold)}.formula .o{color:var(--red)}
+@media(max-width:1000px){.circ{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.console,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+.layers,.circ{grid-template-columns:minmax(0,1fr)}
+.sw{grid-template-columns:minmax(0,1fr)}
+.w{font-size:15px;padding:5px 8px 10px}
+input[type=range]{width:160px}
+.abl{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.bars i,.vbar i{transition:none}}
+</style>
+</head>
+<body>
+<nav><div class="scroll"><a href="#lab">实验台</a><a href="#notebook">it 的笔记本</a><a href="#score">第 2 层的分数</a><a href="#circuit">电路说明书</a><a href="#ablate">消融实验</a><a href="#sharp">系数 c</a></div></nav>
+
+<header class="band" id="lab"><div class="wrap">
+<h1>it 指向谁？两层注意力的流水线</h1>
+<p class="lead">第 3 课的配套页。两句话只差最后一个词，it 指的东西就不同。一层注意力做不到，要两层：<b>第 1 层</b>先读形容词，把结论写进 it 的笔记本；<b>第 2 层</b>拿着这条笔记去找名词。所有权重都是手写的，和 notebook 里一模一样。</p>
+
+<div class="console">
+ <div class="card">
+  <h3>1. 选最后一个词</h3>
+  <div class="adjs" id="adjs"></div>
+  <div class="sent" id="sent" aria-label="句子；下划线粗细 = it 分给这个词的注意力"></div>
+  <p class="foot" style="margin:0">黑框是 it。金色下划线 = 第 1 层 it 看这个词的程度，红色下划线 = 第 2 层。</p>
+
+  <h3 style="margin-top:14px">2. 拔掉零件试试（消融）</h3>
+  <div class="sw">
+   <button id="tL1" aria-pressed="true"><span>第 1 层</span><small>开着</small></button>
+   <button id="tRes" aria-pressed="true"><span>残差连接</span><small>开着：X + 新内容</small></button>
+   <button id="tWO" aria-pressed="true"><span>第 1 层的 W_O</span><small>写对格子</small></button>
+  </div>
+  <div class="row">
+   <label for="cs"><b>系数 c</b>（越大 softmax 越尖）</label>
+   <input type="range" id="cs" min="0.5" max="10" step="0.5" value="4">
+   <span class="cval" id="cv">4.0</span>
+  </div>
+  <div class="row presets" id="presets"><span class="foot">一键：</span></div>
+
+  <div class="layers">
+   <div class="lay" style="--c:var(--gold)"><h3>第 1 层：it 在看谁</h3><div class="bars" id="bars1"></div></div>
+   <div class="lay" style="--c:var(--red)"><h3>第 2 层：it 在看谁</h3><div class="bars" id="bars2"></div></div>
+  </div>
+ </div>
+
+ <div class="side">
+  <div class="verdict" id="verdict"></div>
+  <div><h3>这一次发生了什么</h3><ol class="story" id="story"></ol></div>
+ </div>
+</div>
+</div></header>
+
+<section class="band" id="notebook"><div class="wrap">
+<h2>it 的笔记本：13 个格子，三个时刻</h2>
+<p>每个词带着一本 13 格的笔记本（d_model = 13）。注意力层<b>不擦掉</b>旧内容，只往空格子里<b>添</b>东西：这就是残差连接 <code>X_新 = X + 写入</code>。下面是 it 这一行在每层前后的样子。</p>
+<div class="two">
+ <div>
+  <div class="row" style="margin-top:0"><label for="who"><b>看谁的笔记本</b></label><select id="who"></select></div>
+  <div class="scroll"><table class="nb" id="nb"></table></div>
+  <div class="key"><span style="--c:var(--slate)">原本就有</span><span style="--c:var(--gold)">第 1 层写入</span><span style="--c:var(--red)">第 2 层写入</span><span style="--c:var(--red)">删除线 = 被覆盖丢掉</span></div>
+ </div>
+ <div>
+  <div class="note"><h3>一列一列读</h3><p><b>输入 X</b>：it 只知道自己是代词（pronoun = 1）。</p><p><b>第 1 层之后</b>：多了 <code>wants_anim</code>：“我要找有生命的东西”。这是第 1 层从 tired 那里读来、经 W_O 写进来的。</p><p><b>第 2 层之后</b>：多了 <code>ref_animal</code>：“我指的是 animal”。</p></div>
+  <div class="note" id="nbSay"></div>
+ </div>
+</div>
+</div></section>
+
+<section class="band" id="score"><div class="wrap">
+<h2>第 2 层的分数是怎么算出来的</h2>
+<p>第 2 层里 it 的 query 有 3 维：<b>[找名词, 找有生命的, 找无生命的]</b>。后两维的数字<b>不是 it 天生带的</b>，是第 1 层刚写进笔记本的。这种“后一层的 query 用到前一层写的内容”叫 <b>Q-composition</b>。</p>
+<div class="two">
+ <div>
+  <div class="formula" id="qline"></div>
+  <div class="scroll" style="margin-top:12px"><table class="calc" id="calc"></table></div>
+ </div>
+ <div class="note" id="calcSay"></div>
+</div>
+</div></section>
+
+<section class="band" id="circuit"><div class="wrap">
+<h2>电路说明书：8 个矩阵里只有这些 1</h2>
+<p>每层 4 个矩阵：W_Q、W_K、W_V 负责<b>读</b>（第 1 课），W_O 负责<b>写到哪个格子</b>（本课新内容）。下面列出每个矩阵里所有不为 0 的位置，其余全是 0。</p>
+<div class="formula" style="margin-top:12px">X<sub>新</sub> = X <span class="r">+</span> <span class="o">softmax(c · Q Kᵀ) V W<sub>O</sub></span></div>
+<div class="circ" id="circ"></div>
+</div></section>
+
+<section class="band" id="ablate"><div class="wrap">
+<h2>消融实验：拔掉一个零件，看谁坏了</h2>
+<p>当前形容词 <b id="ablAdj">tired</b>，正确答案是 <b id="ablAns">animal</b>。每一行是第 2 层 it 分给两个名词的注意力。点左边的按钮，上面的实验台会切到那个设置。</p>
+<div class="two">
+ <div class="abl" id="abl"></div>
+ <div class="note"><h3>每个零件管什么</h3>
+ <p><b>去掉第 1 层</b>：it 不知道形容词要求什么，只能找“名词”，animal 和 street 同分，0.462 对 0.462。</p>
+ <p><b>去掉残差</b>：第 1 层的输出<b>替换</b>掉 X，名词、有生命这些原始格子全没了，第 2 层所有分数都是 0，平均分给 11 个词。</p>
+ <p><b>W_O 写错格子</b>：第 1 层读对了，但结论写进了 <code>animate</code> 格；第 2 层的 query 去 <code>wants_anim</code> 找，读到 0。读对了也要<b>写对地址</b>。</p>
+ <p><b>c = 1</b>：分数差距不够大，softmax 太平，两层都“看不准”。</p></div>
+</div>
+</div></section>
+
+<section class="band" id="sharp"><div class="wrap">
+<h2>系数 c：分数差多少才算“看准了”</h2>
+<p>两条曲线都按实验台上当前的开关计算。横轴是 c，竖线是你现在选的 c。真实模型里没有手调的 c，用的是 1/√d_k（第 2 课），“尖不尖”靠学出来的权重大小决定。</p>
+<div class="two">
+ <div class="fig" id="cfig"></div>
+ <div class="note" id="cSay"></div>
+</div>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<p class="foot">本页在浏览器里逐个数字算出两层注意力，权重与 notebook 第 3 课完全相同（13 维笔记本，c 默认 4）。真实模型（BERT、GPT-2）里的 “it” 注意力放在第 10 课。</p>
+<p class="foot"><a href="https://colab.research.google.com/github/haixiali/Learn/blob/Learn-Attention/lessons/L03_full_attention_layer.ipynb">在 Colab 打开第 3 课 notebook</a> · <a href="https://claude.ai/artifact/PnQzmXJEGAZ4zbeGmVSKtm">第 1 课交互页：看模型学会查字典</a> · <a href="https://claude.ai/artifact/EYsny7SsFhFyZrDSS9ygCS">第 2 课交互页：为什么除以 √d_k</a></p>
+</div></footer>
+
+<script>
+{
+const FEATS=["noun","animate","inanimate","pronoun","adj","req_anim","req_inanim","wants_anim","wants_inanim","id_animal","id_street","ref_animal","ref_street"];
+const ZH={noun:"我是名词",animate:"我有生命",inanimate:"我无生命",pronoun:"我是代词",adj:"我是形容词",req_anim:"我要求有生命的主语",req_inanim:"我要求无生命的主语",wants_anim:"我想找有生命的",wants_inanim:"我想找无生命的",id_animal:"我的身份：animal",id_street:"我的身份：street",ref_animal:"我指的是 animal",ref_street:"我指的是 street"};
+const GROUPS=[[0,"词本身的属性（输入就有）"],[7,"第 1 层写的格子"],[9,"身份（输入就有）"],[11,"第 2 层写的格子"]];
+const fi=Object.fromEntries(FEATS.map((f,i)=>[f,i]));const D=FEATS.length;
+const ANIM=["tired","hungry","scared"],INAN=["wide","long","busy"];
+const IT=7,BASE="the animal didn't cross the street because it was too".split(" ");
+const mat=(r,c,ones)=>{const M=Array.from({length:r},()=>new Float64Array(c));for(const[i,j]of ones)M[i][j]=1;return M};
+const W={
+ Q1:mat(D,1,[[fi.pronoun,0]]),K1:mat(D,1,[[fi.adj,0]]),V1:mat(D,2,[[fi.req_anim,0],[fi.req_inanim,1]]),
+ O1:mat(2,D,[[0,fi.wants_anim],[1,fi.wants_inanim]]),O1bad:mat(2,D,[[0,fi.animate],[1,fi.inanimate]]),
+ Q2:mat(D,3,[[fi.pronoun,0],[fi.wants_anim,1],[fi.wants_inanim,2]]),K2:mat(D,3,[[fi.noun,0],[fi.animate,1],[fi.inanimate,2]]),
+ V2:mat(D,2,[[fi.id_animal,0],[fi.id_street,1]]),O2:mat(2,D,[[0,fi.ref_animal],[1,fi.ref_street]])};
+function mm(A,B){const n=A.length,k=B.length,m=B[0].length,C=Array.from({length:n},()=>new Float64Array(m));
+ for(let i=0;i<n;i++)for(let t=0;t<k;t++){const a=A[i][t];if(a)for(let j=0;j<m;j++)C[i][j]+=a*B[t][j]}return C}
+const T=A=>Array.from(A[0],(_,j)=>Float64Array.from(A,r=>r[j]));
+function softmaxRows(S){return S.map(r=>{const mx=Math.max(...r),e=r.map(x=>Math.exp(x-mx)),s=e.reduce((a,b)=>a+b,0);return e.map(x=>x/s)})}
+function sentence(adj){const toks=[...BASE,adj],X=Array.from({length:toks.length},()=>new Float64Array(D));
+ const on=(t,...f)=>f.forEach(x=>X[t][fi[x]]=1);
+ on(1,"noun","animate","id_animal");on(5,"noun","inanimate","id_street");on(7,"pronoun");
+ on(10,"adj",ANIM.includes(adj)?"req_anim":"req_inanim");return{toks,X}}
+function layer(X,WQ,WK,WV,WO,c,res){const Q=mm(X,WQ),K=mm(X,WK),S=mm(Q,T(K)).map(r=>r.map(x=>x*c)),A=softmaxRows(S);
+ const write=mm(mm(A,mm(X,WV)),WO);const Xn=X.map((r,i)=>r.map((x,j)=>(res?x:0)+write[i][j]));return{Xn,A,write,Q,K}}
+function run(s){const{toks,X}=sentence(s.adj);let X1=X,L1=null;
+ if(s.l1){L1=layer(X,W.Q1,W.K1,W.V1,s.wo?W.O1:W.O1bad,s.c,s.res);X1=L1.Xn}
+ const L2=layer(X1,W.Q2,W.K2,W.V2,W.O2,s.c,s.res);
+ return{toks,X,X1,X2:L2.Xn,L1,L2,pA:L2.A[IT][1],pS:L2.A[IT][5],correct:ANIM.includes(s.adj)?"animal":"street"}}
+
+const st={adj:"tired",l1:true,res:true,wo:true,c:4,who:IT};
+const PRE=[["完整",{l1:true,res:true,wo:true,c:4}],["去掉第 1 层",{l1:false,res:true,wo:true,c:4}],["去掉残差",{l1:true,res:false,wo:true,c:4}],["W_O 写错格子",{l1:true,res:true,wo:false,c:4}],["c = 1（太软）",{l1:true,res:true,wo:true,c:1}]];
+const $=id=>document.getElementById(id),f2=x=>x.toFixed(2),f3=x=>x.toFixed(3);
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+
+// controls
+const adjBox=$("adjs");
+adjBox.innerHTML='<small>修饰有生命的：</small>'+ANIM.map(a=>`<button data-a="${a}">${a}</button>`).join("")+'<small>修饰无生命的：</small>'+INAN.map(a=>`<button data-a="${a}">${a}</button>`).join("");
+adjBox.addEventListener("click",e=>{const b=e.target.closest("button");if(b){st.adj=b.dataset.a;render()}});
+$("tL1").onclick=()=>{st.l1=!st.l1;render()};$("tRes").onclick=()=>{st.res=!st.res;render()};$("tWO").onclick=()=>{st.wo=!st.wo;render()};
+$("cs").oninput=e=>{st.c=+e.target.value;render()};
+$("presets").insertAdjacentHTML("beforeend",PRE.map(([n],i)=>`<button data-p="${i}">${n}</button>`).join(""));
+$("presets").addEventListener("click",e=>{const b=e.target.closest("button");if(b){Object.assign(st,PRE[+b.dataset.p][1]);render()}});
+$("who").innerHTML=[...BASE,"(形容词)"].map((t,i)=>`<option value="${i}"${i===IT?" selected":""}>${i===IT?"it（第 7 个词）":t+"（第 "+i+" 个词）"}</option>`).join("");
+$("who").onchange=e=>{st.who=+e.target.value;render()};
+
+function bars(el,A,toks,hotIdx){el.innerHTML=Array.from(A,(a,i)=>`<span class="${hotIdx.includes(i)?"hot":""}">${esc(toks[i])}</span><i style="width:${(a*100).toFixed(1)}%"></i><b>${f2(a)}</b>`).join("")}
+
+function verdict(r){const good=r.correct==="animal"?r.pA:r.pS,bad=r.correct==="animal"?r.pS:r.pA,m=good-bad;
+ let tag,cls;if(m>.5){tag="答对了，而且很确定";cls="ok"}else if(m>.05){tag="偏向正确，但不确定";cls="ok"}else if(m>=-.05){tag="分不出来";cls="bad"}else{tag="答错了";cls="bad"}
+ const winner=r.pA>r.pS+.005?"animal":r.pS>r.pA+.005?"street":null;
+ return`<div class="foot" style="margin:0">…because it was too <b>${st.adj}</b></div>
+ <div class="vline">${winner?`it → <em>${winner}</em>`:"it → <em>？</em>"}</div>
+ <div class="vbar"><span>animal</span><i style="--c:${r.correct==="animal"?"var(--red)":"var(--slate)"};width:${(r.pA*100).toFixed(1)}%"></i><b>${f3(r.pA)}</b>
+ <span>street</span><i style="--c:${r.correct==="street"?"var(--red)":"var(--slate)"};width:${(r.pS*100).toFixed(1)}%"></i><b>${f3(r.pS)}</b></div>
+ <span class="tag ${cls}">${tag}（正确答案：${r.correct}）</span>
+ <p class="foot" style="margin-top:8px">数字 = 第 2 层 it 分给这个名词的注意力，也就是写进 <code>ref_animal</code> / <code>ref_street</code> 的值${st.res?"":"。注意：残差关掉后，animal、street 的身份格子在第 1 层就被抹掉了，第 2 层虽然在“看”，读到的却全是 0，所以 ref_* 都是 0"}。</p>`}
+
+function story(r){const L=[];const anim=ANIM.includes(st.adj),need=anim?"有生命":"无生命",wslot=anim?"wants_anim":"wants_inanim";
+ if(st.l1){const a=r.L1.A[IT][10];
+  L.push(["var(--gold)",`<b>第 1 层 · 读</b>it 的 query 是“我在找形容词”，${st.adj} 的 key 是“我是形容词”。分数 ${f2(st.c)} 对其他词的 0，${st.adj} 拿到 <b>${f3(a)}</b> 的注意力，读到“${st.adj} 要求${need}的主语”。`]);
+  if(st.wo)L.push(["var(--gold)",`<b>第 1 层 · 写</b>W_O 把读到的东西写进 it 的 <code>${wslot}</code> 格子，值 ${f3(r.X1[IT][fi[wslot]]-(st.res?r.X[IT][fi[wslot]]:0))}。意思是：“我要找${need}的东西”。`]);
+  else L.push(["var(--red)",`<b>第 1 层 · 写错了</b>W_O 把结论写进了 <code>${anim?"animate":"inanimate"}</code> 格子（“我自己${need}”），而不是 <code>${wslot}</code>。读对了，地址写错了。`,1]);
+ }else L.push(["var(--red)","<b>没有第 1 层</b>it 的笔记本里只有“我是代词”，不知道形容词要求什么。",1]);
+ if(!st.res)L.push(["var(--red)",`<b>没有残差</b>每层的输出<b>替换</b>掉笔记本，而不是加在后面。${st.l1?"第 1 层之后，animal 和 street 的“名词、有生命”这些格子全被抹掉了。":"第 2 层之后，原来的格子全部消失。"}`,1]);
+ const q=r.L2.Q[IT];const sA=r.L2.Q[IT].reduce((s,x,j)=>s+x*r.L2.K[1][j],0),sS=r.L2.Q[IT].reduce((s,x,j)=>s+x*r.L2.K[5][j],0);
+ L.push(["var(--red)",`<b>第 2 层 · 读</b>it 的 query = [找名词 ${f2(q[0])}, 找有生命 ${f2(q[1])}, 找无生命 ${f2(q[2])}]。animal 得 ${f2(sA)} 分，street 得 ${f2(sS)} 分，乘 c = ${st.c} 后差 ${f2(st.c*(sA-sS))}，softmax 后 animal ${f3(r.pA)}、street ${f3(r.pS)}。`]);
+ if(Math.abs(sA-sS)<1e-9)L.push(["var(--red)",`<b>为什么分不出</b>两个名词的分数完全一样，query 里没有“找${need}”这一项${!st.l1?"（没人写过它）":!st.wo?"（第 1 层写到别的格子去了）":!st.res?"（key 里的“有生命/无生命”被抹掉了）":""}。`,1]);
+ L.push(["var(--red)",`<b>第 2 层 · 写</b>读到的“身份”经 W_O 写进 it 的 <code>ref_animal</code> = ${f3(r.X2[IT][fi.ref_animal])}、<code>ref_street</code> = ${f3(r.X2[IT][fi.ref_street])}。`]);
+ $("story").innerHTML=L.map(([c,h,w])=>`<li style="--c:${c}"${w?' class="warn"':""}>${h}</li>`).join("")}
+
+function notebook(r){const w=st.who,toks=r.toks,cols=[r.X[w],r.X1[w],r.X2[w]];
+ let h=`<thead><tr><th>格子</th><th>输入 X</th><th>第 1 层后${st.l1?"":"（跳过）"}</th><th>第 2 层后</th></tr></thead><tbody>`;
+ for(let j=0;j<D;j++){const g=GROUPS.find(x=>x[0]===j);if(g)h+=`<tr class="g"><td colspan="4">${g[1]}</td></tr>`;
+  h+=`<tr><td class="sl">${FEATS[j]}<small>${ZH[FEATS[j]]}</small></td>`;
+  cols.forEach((col,k)=>{const v=col[j];let cls="v";
+   if(k>0){const prev=cols[k-1][j];if(v>prev+1e-6)cls+=k===1?" w1":" w2";if(prev>0.5&&v<prev-0.4)cls+=" lost"}
+   const shown=(k>0&&cols[k-1][j]>0.5&&v<cols[k-1][j]-0.4)?f2(cols[k-1][j]):(v===0?"0":Math.abs(v-Math.round(v))<1e-9?String(Math.round(v)):f3(v));
+   h+=`<td class="${cls}"><div style="--o:${k>0&&cls.includes("lost")?0:Math.min(1,Math.abs(v))*.55}"></div><span>${shown}</span></td>`});
+  h+="</tr>"}
+ $("nb").innerHTML=h+"</tbody>";
+ const who=w===IT?"it":`“${toks[w]}”`;let s;
+ if(!st.res)s=`<h3>注意：残差关了</h3><p>${who} 原来的格子在下一列里被划掉了：没有残差，层的输出<b>覆盖</b>了笔记本。第 2 层要靠的“名词、有生命”信息已经找不到了。这就是为什么 Transformer 每一层都用 <code>X + …</code>：后面的层还要用前面的信息。</p>`;
+ else if(w!==IT)s=`<h3>${who} 的笔记本</h3><p>这两层的 W_Q 只对代词有反应，所以其他词也会做注意力，但它们“想找的东西”是 0，平均读一圈，写进去的都是很小的数（约 0.09）。真实模型里每个词都在同时做自己的查询。</p>`;
+ else if(!st.l1)s=`<h3>第 1 层被跳过</h3><p>第二列和第一列一样，it 没有写下“想找什么”。第 2 层只能读到“我是代词”。</p>`;
+ else if(!st.wo)s=`<h3>写错地址</h3><p>金色出现在 <code>${ANIM.includes(st.adj)?"animate":"inanimate"}</code> 格，而不是 <code>wants_*</code>。第 2 层的 W_Q 只读 <code>wants_*</code>，所以这条笔记没人读。</p>`;
+ else s=`<h3>两层各写一格，互不干扰</h3><p>第 1 层只写 <code>wants_*</code>，第 2 层只写 <code>ref_*</code>，原来的格子保持不变。真实模型的 d_model 有几百到几千维，每层的每个头都可以往自己的“格子”（子空间）里写，后面的层再去读。这条共享的笔记本叫 <b>residual stream</b>。</p>`;
+ $("nbSay").innerHTML=s}
+
+function scoreTable(r){const q=r.L2.Q[IT],K=r.L2.K,A=r.L2.A[IT];
+ $("qline").innerHTML=`q<sub>it</sub> = [${q.map(f3).join(", ")}]`;
+ const S=K.map(k=>k.reduce((s,x,j)=>s+x*q[j],0));const top=A.indexOf(Math.max(...A));
+ let h=`<thead><tr><th>词</th><th>key [名词, 有生命, 无生命]</th><th>分数 q·k</th><th>× c</th><th>注意力</th></tr></thead><tbody>`;
+ r.toks.forEach((t,i)=>{h+=`<tr class="${i===top&&A[i]>.2?"top":""}"><td>${esc(t)}</td><td>[${K[i].map(x=>+x.toFixed(2)).join(", ")}]</td><td class="hl">${f3(S[i])}</td><td>${f2(S[i]*st.c)}</td><td class="hl">${f3(A[i])}</td></tr>`});
+ $("calc").innerHTML=h+"</tbody>";
+ const anim=ANIM.includes(st.adj);
+ $("calcSay").innerHTML=`<h3>读这张表</h3><p>每一行：这个词的 key 和 it 的 query 做点积，就是分数。</p>
+ <p>query 的第 1 维“找名词”让 animal 和 street 都得 ${f2(q[0])} 分；决定胜负的是第 ${anim?2:3} 维“找${anim?"有生命":"无生命"}的” = <b>${f3(q[anim?1:2])}</b>，它只和 ${anim?"animal":"street"} 的 key 对上。</p>
+ <p>这个数正是第 1 层写进 <code>${anim?"wants_anim":"wants_inanim"}</code> 的值${st.l1&&st.wo&&st.res?"":"；在当前设置下它没写进来，所以这里是 0"}。第 2 层的 W_Q 只是把这个格子<b>原样读出来</b>当作 query 的一维。</p>
+ <p class="foot">其他词的 key 全是 0，分数 0，各拿 e⁰ = 1 份。</p>`}
+
+function circuit(){const L=(arr)=>arr.map(([a,b,bad])=>`<li${bad?' class="bad"':""}><code>${a}</code> <span class="arrow">→</span> ${b}</li>`).join("");
+ const cards=[
+  ["var(--gold)","第 1 层 · 读","W_Q1 / W_K1 / W_V1",L([["pronoun","query 维 0：我在找形容词"],["adj","key 维 0：我是形容词"],["req_anim","value 维 0"],["req_inanim","value 维 1"]])],
+  ["var(--gold)","第 1 层 · 写","W_O1（2 × 13）",st.wo?L([["value 维 0","wants_anim"],["value 维 1","wants_inanim"]]):L([["value 维 0","animate（写错）",1],["value 维 1","inanimate（写错）",1]])],
+  ["var(--red)","第 2 层 · 读","W_Q2 / W_K2 / W_V2",L([["pronoun","query 维 0：找名词"],["wants_anim","query 维 1：找有生命"],["wants_inanim","query 维 2：找无生命"],["noun / animate / inanimate","key 维 0 / 1 / 2"],["id_animal / id_street","value 维 0 / 1"]])],
+  ["var(--red)","第 2 层 · 写","W_O2（2 × 13）",L([["value 维 0","ref_animal"],["value 维 1","ref_street"]])]];
+ $("circ").innerHTML=cards.map(([c,t,s,b])=>`<div class="card" style="--c:${c}"><h3>${t}<small>${s}</small></h3><ul>${b}</ul></div>`).join("")+
+ `<p class="foot" style="grid-column:1/-1;margin:0">把第 1 层的“写”和第 2 层的“读”连起来看：W_O1 写进 <code>wants_anim</code>，W_Q2 正好从 <code>wants_anim</code> 读。两层靠这个共同的格子对接${st.wo?"":"。现在 W_O1 写错了，接口断开"}。</p>`}
+
+function ablation(){$("ablAdj").textContent=st.adj;const cor=ANIM.includes(st.adj)?"animal":"street";$("ablAns").textContent=cor;
+ $("abl").innerHTML=PRE.map(([n,p],i)=>{const r=run({...st,...p});const on=p.l1===st.l1&&p.res===st.res&&p.wo===st.wo&&p.c===st.c;
+  const rows=[["animal",r.pA],["street",r.pS]].map(([nm,v])=>`<div><span style="display:grid;grid-template-columns:4em minmax(0,1fr);gap:6px;align-items:center"><small>${nm}</small><i style="--c:${nm===cor?"var(--red)":"var(--slate)"};width:${(v*100).toFixed(1)}%"></i></span><b>${f3(v)}</b></div>`).join("");
+  return`<button data-p="${i}" aria-pressed="${on}">${n}</button><div class="pair">${rows}</div>`}).join("");}
+$("abl").addEventListener("click",e=>{const b=e.target.closest("button");if(b){Object.assign(st,PRE[+b.dataset.p][1]);render();$("lab").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}});
+
+function cChart(){const el=$("cfig"),w=el.clientWidth||600,h=el.clientHeight||260,m={l:44,r:16,t:16,b:40};
+ const xs=[];for(let c=0.25;c<=10.001;c+=0.25)xs.push(c);
+ const cor=ANIM.includes(st.adj)?"animal":"street";
+ const pts=xs.map(c=>{const r=run({...st,c});return{c,a1:r.L1?r.L1.A[IT][10]:null,a2:cor==="animal"?r.pA:r.pS}});
+ const X=c=>m.l+(c/10)*(w-m.l-m.r),Y=v=>m.t+(1-v)*(h-m.t-m.b);
+ const path=k=>pts.filter(p=>p[k]!==null).map((p,i)=>(i?"L":"M")+X(p.c).toFixed(1)+","+Y(p[k]).toFixed(1)).join("");
+ let g="";for(const v of[0,.25,.5,.75,1])g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ for(const c of[0,2,4,6,8,10])g+=`<text x="${X(c)}" y="${h-m.b+18}" text-anchor="middle">${c}</text>`;
+ g+=`<text x="${(m.l+w-m.r)/2}" y="${h-6}" text-anchor="middle">系数 c</text>`;
+ g+=`<line x1="${X(st.c)}" x2="${X(st.c)}" y1="${m.t}" y2="${h-m.b}" stroke="var(--ink)" stroke-dasharray="4 3"/>`;
+ if(st.l1)g+=`<path d="${path("a1")}" fill="none" stroke="var(--gold)" stroke-width="2.5"/>`;
+ g+=`<path d="${path("a2")}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
+ const cur=run(st),c1=cur.L1?cur.L1.A[IT][10]:null,c2=cor==="animal"?cur.pA:cur.pS;
+ if(c1!==null)g+=`<circle cx="${X(st.c)}" cy="${Y(c1)}" r="5" fill="var(--gold)"/>`;
+ g+=`<circle cx="${X(st.c)}" cy="${Y(c2)}" r="5" fill="var(--red)"/>`;
+ el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="注意力随系数 c 变化的曲线">${g}</svg>`;
+ $("cSay").innerHTML=`<h3>两条线</h3><p><span style="color:var(--gold);font-weight:600">金线</span>：第 1 层 it 分给 ${st.adj} 的注意力${st.l1?`，现在 ${f3(c1)}`:"（第 1 层关着，没有这条线）"}。</p>
+ <p><span style="color:var(--red);font-weight:600">红线</span>：第 2 层 it 分给正确答案 ${cor} 的注意力，现在 ${f3(c2)}。</p>
+ <p>c 越大，差距被 softmax 放得越大，越接近“只看一个词”。c 很小时两层都几乎平均分配：c = 1 时第 1 层只给形容词约 0.21。</p>
+ <p class="foot">${st.l1&&st.res&&st.wo?"红线依赖金线：第 2 层 query 里“找有生命/无生命”那一维，数值就等于金线（第 1 层读到的量）。所以两个名词的分差 = c × 金线的值。金线低，第 2 层的分差也小。前一层看不准，会传给后一层。":"有零件被拔掉时，红线怎么拉 c 都上不去：问题不在“尖不尖”，而在分数本身没有差别。"}</p>`}
+
+function render(){const r=run(st);
+ adjBox.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.a===st.adj));
+ const setT=(id,on,txtOn,txtOff)=>{const b=$(id);b.setAttribute("aria-pressed",on);b.querySelector("small").textContent=on?txtOn:txtOff};
+ setT("tL1",st.l1,"开着","关掉了");setT("tRes",st.res,"开着：X + 新内容","关掉：只留新内容");setT("tWO",st.wo,"写对格子","写错格子");
+ $("cs").value=st.c;$("cv").textContent=st.c.toFixed(1);
+ $("presets").querySelectorAll("button").forEach(b=>{const p=PRE[+b.dataset.p][1];b.setAttribute("aria-pressed",p.l1===st.l1&&p.res===st.res&&p.wo===st.wo&&p.c===st.c)});
+ const a1=r.L1?r.L1.A[IT]:null,a2=r.L2.A[IT];
+ $("sent").innerHTML=r.toks.map((t,i)=>`<span class="w${i===IT?" it":""}">${esc(t)}${a1?`<u class="l1" style="opacity:${Math.min(1,a1[i]*1.6).toFixed(2)}"></u>`:""}<u class="l2" style="opacity:${Math.min(1,a2[i]*1.6).toFixed(2)}"></u></span>`).join("");
+ if(a1)bars($("bars1"),a1,r.toks,[10]);else $("bars1").innerHTML='<p class="off" style="grid-column:1/-1">第 1 层关掉了。it 的笔记本原样送进第 2 层。</p>';
+ bars($("bars2"),a2,r.toks,[1,5]);
+ $("verdict").innerHTML=verdict(r);story(r);notebook(r);scoreTable(r);circuit();ablation();cChart()}
+let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(cChart,120)});
+render();
+}
+</script>
+</body>
+</html>
