@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>看模型学会查字典</title>
+<meta name="claude:search" content="An interactive Chinese-language page that trains a one-layer attention model live in the browser on an associative-recall task (a:5 c:4 … ?c). Press train one step, ten steps or auto-train and watch the attention bars, the learning curve and the QK and OV circuit heatmaps grow from noise into a lookup rule; a one-knob gradient-descent toy, a score breakdown and a hand-written-versus-learned comparison explain each part. A machine-learning training visualiser and explorable explanation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE everyday learning: calm lab sheet, same system as lessons 0–2
+   IDEA a training console beside a card catalogue: the model's dials turn while the lookup rule appears in the ledger
+   PICTURE the live console: the question's attention bars, the learning curve, then the QK ledger growing its diagonal
+   COLOUR white ground, ink #121212, red for the question, slate for keys/accuracy, gold for values, pale #e3ecf0 panels
+   TYPE Source Serif 4 / Noto Serif SC display + Inter / Noto Sans SC text
+   LAYOUT laptop: problem + controls left, numbers + curve right; ledgers below with notes beside; phone: one column */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eff2);--muted:light-dark(#4b5961,#a3b4bd);
+--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#7db8d4);--gold:light-dark(#b07800,#f2b705);
+--panel:light-dark(#e3ecf0,#18262d);--rule:light-dark(#c6d3da,#2e3f48);--grid:light-dark(#e9eff2,#1c2a31);
+--pos:light-dark(#c1121f,#ff6b5e);--neg:light-dark(#1f5fa8,#6fa8ff);--cell:light-dark(#f4f7f9,#141f25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4","Noto Serif SC","Songti SC",serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}
+h2{font-size:clamp(25px,3.2vw,32px);margin-bottom:8px}
+h3{margin:0 0 8px;font-size:16px}
+p{margin:.45em 0;max-width:70ch}
+a{color:var(--slate)}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;color:var(--muted);margin-top:8px;max-width:72ch}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:2px;overflow-x:auto;padding:6px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:4px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+section{border-top:1px solid var(--rule)}
+.card{background:var(--panel);border-radius:8px;padding:16px}
+.console{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:18px;align-items:stretch}
+.side{display:grid;gap:16px;align-content:start}
+.toks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end}
+.tok{display:grid;grid-template-rows:150px auto auto;gap:4px;text-align:center}
+.barbox{position:relative;background:var(--bg);border-radius:4px;overflow:hidden}
+.barbox i{position:absolute;left:12%;right:12%;bottom:0;background:var(--slate);border-radius:3px 3px 0 0;transition:height .25s}
+.tok.hit .barbox i{background:var(--red)}
+.tok.q .barbox i{background:var(--muted)}
+.barbox b{position:absolute;left:0;right:0;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.chip{font-weight:600;font-size:15px;padding:6px 0;border-radius:4px;background:var(--bg);border:2px solid transparent;white-space:nowrap}
+.tok.hit .chip{border-color:var(--red)}
+.tok.q .chip{background:var(--red);color:#fff}
+.tok small{font-size:13px;color:var(--muted);min-height:1.5em}
+.tok .sm{display:none}
+.ans{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:6px}
+.ans div{text-align:center;font-size:13px}
+.ans .pb{height:46px;background:var(--bg);border-radius:3px;position:relative;overflow:hidden}
+.ans .pb i{position:absolute;left:0;right:0;bottom:0;background:var(--gold);transition:height .25s}
+.ans .ok .pb i{background:var(--red)}
+.ans .ok{font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:hover{filter:brightness(1.05)}
+button:focus-visible,input:focus-visible,select:focus-visible,.cellbtn:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 8px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stats div{background:var(--bg);border-radius:6px;padding:8px 10px}
+.stats small{display:block;color:var(--muted);font-size:13px}
+.stats b{font-size:clamp(22px,2.6vw,30px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig{position:relative;height:210px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,"Noto Sans SC",sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.say{background:var(--bg);border-left:4px solid var(--red);padding:10px 12px;border-radius:0 6px 6px 0;min-height:5.2em}
+.miles{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.miles li{display:flex;gap:8px;align-items:baseline;font-size:15px;color:var(--muted)}
+.miles li::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--rule);transform:translateY(1px)}
+.miles li.on{color:var(--ink)}
+.miles li.on::before{background:var(--red);border-color:var(--red)}
+.miles em{font-style:normal;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+.three{display:grid;gap:10px;margin-top:8px}
+.three div{border-left:4px solid var(--c);padding:6px 10px;background:var(--bg);border-radius:0 6px 6px 0;font-size:15px}
+.three b{margin-right:6px}
+.three span{font-variant-numeric:tabular-nums;font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:16px;align-items:start}
+.knob{height:300px;background:var(--panel);border-radius:8px}
+.knob svg text{stroke:var(--panel)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+input[type=range]{width:180px;accent-color:var(--red);height:44px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td:first-child,th:first-child{text-align:left}
+.hm{display:grid;gap:2px;font-size:12px;margin-top:6px}
+.hm .h{color:var(--muted);text-align:center;align-self:end;font-size:12px;white-space:nowrap}
+.hm .rh{color:var(--muted);text-align:right;padding-right:4px;align-self:center;white-space:nowrap}
+.cellbtn{aspect-ratio:1/1;border:0;border-radius:2px;padding:0;min-height:0;font:600 11px Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--cell);cursor:pointer;display:grid;place-items:center;overflow:hidden}
+.cellbtn.w{color:#fff}
+.cellbtn.sel{outline:3px solid var(--gold);outline-offset:-1px}
+.cellbtn.pk{box-shadow:inset 0 0 0 2px var(--ink)}
+.nonum .cellbtn span{display:none}
+.grp{display:grid;gap:2px;font-size:12px;color:var(--ink);font-weight:600}
+.grp span{border-bottom:2px solid var(--c);text-align:center;padding-bottom:2px;white-space:nowrap;overflow:hidden}
+.note{background:var(--panel);border-radius:8px;padding:12px 14px}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend i{display:block;width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--neg),var(--cell),var(--pos))}
+.pick{background:var(--bg);border-radius:6px;padding:10px 12px;margin-top:10px;min-height:4.6em}
+.rules{display:grid;gap:14px;margin-top:12px}
+.rule{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:12px;align-items:center}
+.rule p{margin:0;font-size:15px}
+.axis{position:relative;height:56px;background:linear-gradient(var(--rule),var(--rule)) 50% 0/1px 100% no-repeat}
+.axis i{position:absolute;height:22px;border-radius:3px}
+.axis i.h{top:4px;background:var(--gold)}
+.axis i.l{top:30px;background:var(--red)}
+.axis b{position:absolute;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:22px}
+.key{display:flex;gap:16px;font-size:14px;color:var(--muted);flex-wrap:wrap}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--c);margin-right:6px;transform:translateY(1px)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.foot{color:var(--muted);font-size:15px}
+@media(max-width:900px){.console,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+.tok{grid-template-rows:110px auto auto}.chip{font-size:13px}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rule{grid-template-columns:minmax(0,1fr)}
+.tok small{font-size:12px}
+.tok .sm{display:inline}.tok .lg{display:none}
+input[type=range]{width:140px}}
+@media(prefers-reduced-motion:reduce){.barbox i,.ans .pb i{transition:none}}
+</style>
+</head>
+<body>
+<nav><div class="scroll"><a href="#train">训练台</a><a href="#knob">一个旋钮</a><a href="#ledger">加分表</a><a href="#split">分数拆解</a><a href="#compare">手写 vs 学到</a><a href="#ov">交出什么</a></div></nav>
+
+<header class="band" id="train"><div class="wrap">
+<h1>看模型学会查字典</h1>
+<p class="lead">第 1 课第 5 节的配套页。第 3 节的 W 是我们手写的；这里的 W 从随机数开始，由电脑一步步试出来。点「训练 1 步」，看它从瞎猜变成会查字典。</p>
+<div class="console">
+ <div class="card">
+  <h3 id="qtitle">这道题：c 对应几？</h3>
+  <p class="foot" style="margin:0 0 10px">柱子高度 = 问题（红底）分给每个位置的注意力。红框是正确条目。</p>
+  <div class="toks" id="toks"></div>
+  <h3 style="margin-top:16px" id="atitle">模型的回答</h3>
+  <div class="ans" id="ans"></div>
+  <div class="btns">
+   <button class="main" id="b1">训练 1 步</button>
+   <button id="b10">训练 10 步</button>
+   <button id="bauto" aria-pressed="false">▶ 自动训练</button>
+   <select id="speed" aria-label="自动训练的速度"><option value="1">慢</option><option value="3" selected>中</option><option value="8">快</option></select>
+   <button id="bnew">换一道题</button>
+   <button id="breset">重新开始</button>
+  </div>
+  <h3 style="margin-top:18px">每训练 1 步，电脑做三件事</h3>
+  <div class="three">
+ <div style="--c:var(--red)"><b>① 打分</b>出 256 道新题让模型答，算出 loss：正确答案拿到的概率越低，loss 越大。上一步的 loss = <span id="t1">还没开始</span></div>
+ <div style="--c:var(--slate)"><b>② 找方向</b>算出 952 个旋钮（W_Q、W_K、W_V 和 readout 里的每一个数）各自往哪边调，loss 会变小。这就是梯度。</div>
+ <div style="--c:var(--gold)"><b>③ 调一小步</b>每个旋钮朝那个方向挪一点点。上一步平均每个旋钮挪了 <span id="t3">还没开始</span></div>
+
+  </div>
+ </div>
+ <div class="side">
+  <div class="card">
+   <div class="stats"><div><small>训练步数</small><b id="sStep">0</b></div><div><small>准确率</small><b id="sAcc">—</b></div><div><small>看正确条目</small><b id="sAtt">—</b></div><div><small>loss</small><b id="sLoss">—</b></div></div>
+   <div class="fig" id="curveBox"><svg id="curve" role="img" aria-label="学习曲线：准确率和看向正确条目的注意力随训练步数的变化"></svg></div>
+   <div class="key"><span style="--c:var(--slate)">准确率</span><span style="--c:var(--red)">看向正确条目的注意力</span></div>
+  </div>
+  <div class="card"><h3>现在发生了什么</h3><div class="say" id="say"></div>
+   <h3 style="margin-top:14px">模型依次发现的规则</h3><ul class="miles" id="miles"></ul></div>
+ </div>
+</div>
+</div></header>
+
+<section class="band" id="knob"><div class="wrap">
+<h2>训练到底在干什么：先看 1 个旋钮</h2>
+<p>上面一次要调 952 个旋钮，看不过来。先看只有 1 个旋钮的情况：找一个数 w，让 w × 2 = 6。电脑不知道答案是 3，只能一边试一边调。</p>
+<div class="two">
+ <div>
+  <div class="knob fig" id="knobBox"><svg id="knobSvg" role="img" aria-label="loss 曲线、当前的 w 和下一步要去的位置"></svg></div>
+  <div class="row"><button class="main" id="k1">调一步</button><button id="k10">调 10 步</button><button id="k0">重置</button>
+   <label for="lr">步子大小 lr</label><input type="range" id="lr" min="0.01" max="0.3" step="0.01" value="0.05"><b id="lrv">0.05</b></div>
+  <p class="pick" id="kinfo"></p>
+  <p class="note" style="margin-top:12px">训练台做的是同一件事，只是 952 个旋钮同时调：loss 不再是一条抛物线，而是一个 952 维的"山谷"，每一步都朝谷底挪一点。训练台用的调法叫 Adam，它会给每个旋钮自动调整步子大小，但思路和这里完全一样。</p>
+ </div>
+ <div>
+  <p><b>曲线</b>是 loss = (2w − 6)²：w 离 3 越远，loss 越大。<b>红点</b>是现在的 w。</p>
+  <p><b>梯度</b>就是红点处曲线的斜率（灰色切线）。斜率为负，说明往右走 loss 会变小，就把 w 调大；斜率为正就调小。</p>
+  <p><b>调一步</b>：w ← w − lr × 梯度。lr 是步子大小。把 lr 拉到 0.25 以上试试，会发生什么？</p>
+  <div class="scroll"><table><thead><tr><th>轮次</th><th>w</th><th>2w</th><th>loss</th><th>梯度</th></tr></thead><tbody id="kt"></tbody></table></div>
+ </div>
+</div>
+</div></section>
+
+<section class="band" id="ledger"><div class="wrap">
+<h2>加分表 M = W_Q W_Kᵀ：规则写在这里</h2>
+<p>单独看 W_Q、W_K，只是两堆乱数。把它们乘起来，就得到一张能直接读懂的加分表：<b>第 i 行第 j 列 = 问题带着特征 i、对方带着特征 j 时，加几分</b>。回到训练台多训练几步，这张表会跟着变。</p>
+<div class="two">
+ <div><p class="foot" style="margin:0">行 = 问题带的特征（被问的字母，或问题标记 ?）；列 = 对方带的特征。</p><div id="hmM"></div><div class="legend"><span>扣分</span><i></i><span>加分</span></div></div>
+ <div>
+  <div class="note"><h3>看这三处</h3>
+   <p><b>① 左边 8×8 的对角线</b>：k=c 遇到 k=c，加很多分。这就是"字母相同才匹配"。</p>
+   <p><b>② 最后一行的中间 8 格</b>："我是问题，对方有数字"，加分。</p>
+   <p><b>③ 右下角那一格</b>："我是问题，对方也是问题"，也就是自己看自己，大幅扣分。</p>
+  </div>
+  <div class="pick" id="pickM">点任意一格，看它是什么意思。</div>
+ </div>
+</div></div></section>
+
+<section class="band" id="split"><div class="wrap">
+<h2>分数拆解：为什么正确条目得分最高</h2>
+<p>每个位置的向量只有两个 1：问题是"被问的字母"和"?"，条目是"它的字母"和"它的数字"。所以问题给某个位置打的分，正好是加分表里 2 × 2 = 4 格相加。下面是训练台那道题在当前这一步的拆解。点一行，加分表里会用金色框出这 4 格。</p>
+<div class="scroll"><table id="splitT"></table></div>
+<p class="foot">"÷4"是除以 √d_k = √16（第 2 课讲为什么），然后 softmax 得到注意力。</p>
+</div></section>
+
+<section class="band" id="compare"><div class="wrap">
+<h2>电脑学到的规则 vs 我们手写的规则</h2>
+<p>notebook 第 2 步里，我们手写过一套规则（每条加 10 分）。下面把它和训练台里的模型当前学到的数并排放在一起。</p>
+<div class="key" style="margin-top:8px"><span style="--c:var(--gold)">手写</span><span style="--c:var(--red)" id="learnedKey">学到</span></div>
+<div class="rules" id="rules"></div>
+<p class="note" id="ruleSay" style="margin-top:16px"></p>
+<p class="foot">两个模型的缩放不同（手写 ÷3，学到 ÷4），所以只比较方向和大小，不比较精确数值。</p>
+</div></section>
+
+<section class="band" id="ov"><div class="wrap">
+<h2>交出什么：OV 电路 W_out W_Vᵀ</h2>
+<p>找到条目之后，还要把它的数字交出去。这张表的<b>第 j 列 = 特征 j 被读到时，往 8 个答案的分数里各加多少</b>。</p>
+<div class="two">
+ <div><p class="foot" style="margin:0">行 = 答案 0~7；列 = 被读到的位置带的特征。</p><div id="hmO"></div><div class="legend"><span>扣分</span><i></i><span>加分</span></div></div>
+ <div>
+  <div class="note"><h3>看这两处</h3><p><b>中间 8×8 的对角线</b>：读到数字 4，就给答案 4 加分。这就是"把 value 交出去"。</p><p><b>左边 8 列</b>几乎是 0：条目的字母只用来被找到，不需要写进答案。</p></div>
+  <div class="pick" id="pickO">点任意一格，看它是什么意思。</div>
+ </div>
+</div></div></section>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<p class="foot">本页在你的浏览器里真的训练了一个 952 个参数的单层注意力模型：Adam，lr = 0.003，每步 256 道新题，和 notebook 第 5 节的设置相同。随机数不同，所以具体数字会和 notebook 略有差别。</p>
+<p class="foot"><a href="https://colab.research.google.com/github/haixiali/Learn/blob/Learn-Attention/lessons/L01_qkv_soft_lookup.ipynb">在 Colab 打开第 1 课 notebook</a> · <a href="https://claude.ai/artifact/CNWDugmMJMrBSmkp7jzbon">第 1 课交互页：软查字典 Q/K/V</a></p>
+</div></footer>
+<script>
+{
+// ===== engine (embedded later in the page) =====
+const NK=8,NV=8,P=6,D=17,DK=16,DV=16,N=P+1,QF=D-1,C=1/Math.sqrt(DK);
+const oQ=0,oK=D*DK,oV=2*D*DK,oO=oV+D*DV,oB=oO+NV*DV,NP=oB+NV;
+function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+function makeSample(r){const ks=[...Array(NK).keys()];for(let i=NK-1;i>0;i--){const j=Math.floor(r()*(i+1));[ks[i],ks[j]]=[ks[j],ks[i]]}
+  const keys=ks.slice(0,P),vals=keys.map(()=>Math.floor(r()*NV)),qi=Math.floor(r()*P);return{keys,vals,qi,y:vals[qi]}}
+function feats(s){const f=[];for(let j=0;j<P;j++)f.push([s.keys[j],NK+s.vals[j]]);f.push([s.keys[s.qi],QF]);return f}
+function init(r){const p=new Float64Array(NP);const u=(o,n,b)=>{for(let i=0;i<n;i++)p[o+i]=(r()*2-1)*b};
+  u(oQ,D*DK,1/Math.sqrt(D));u(oK,D*DK,1/Math.sqrt(D));u(oV,D*DV,1/Math.sqrt(D));u(oO,NV*DV,1/Math.sqrt(DV));u(oB,NV,1/Math.sqrt(DV));return p}
+// forward (+ optional backward into g). returns {loss,a,pr,s}
+function run(p,smp,g){const f=feats(smp),q=new Float64Array(DK),K=[],V=[],s=new Float64Array(N);
+  const fq=f[N-1];for(let t=0;t<DK;t++)q[t]=p[oQ+fq[0]*DK+t]+p[oQ+fq[1]*DK+t];
+  let mx=-1e9;for(let j=0;j<N;j++){const k=new Float64Array(DK),v=new Float64Array(DV),[f1,f2]=f[j];
+    for(let t=0;t<DK;t++)k[t]=p[oK+f1*DK+t]+p[oK+f2*DK+t];for(let t=0;t<DV;t++)v[t]=p[oV+f1*DV+t]+p[oV+f2*DV+t];
+    K.push(k);V.push(v);let d=0;for(let t=0;t<DK;t++)d+=q[t]*k[t];s[j]=d*C;if(s[j]>mx)mx=s[j]}
+  const a=new Float64Array(N);let z=0;for(let j=0;j<N;j++){a[j]=Math.exp(s[j]-mx);z+=a[j]}for(let j=0;j<N;j++)a[j]/=z;
+  const o=new Float64Array(DV);for(let j=0;j<N;j++)for(let t=0;t<DV;t++)o[t]+=a[j]*V[j][t];
+  const lg=new Float64Array(NV);let m2=-1e9;for(let c=0;c<NV;c++){let d=p[oB+c];for(let t=0;t<DV;t++)d+=p[oO+c*DV+t]*o[t];lg[c]=d;if(d>m2)m2=d}
+  const pr=new Float64Array(NV);let z2=0;for(let c=0;c<NV;c++){pr[c]=Math.exp(lg[c]-m2);z2+=pr[c]}for(let c=0;c<NV;c++)pr[c]/=z2;
+  const loss=-Math.log(Math.max(pr[smp.y],1e-300));
+  if(g){const dz=pr.slice();dz[smp.y]-=1;const dO=new Float64Array(DV);
+    for(let c=0;c<NV;c++){g[oB+c]+=dz[c];for(let t=0;t<DV;t++){g[oO+c*DV+t]+=dz[c]*o[t];dO[t]+=p[oO+c*DV+t]*dz[c]}}
+    const da=new Float64Array(N);let ad=0;for(let j=0;j<N;j++){let d=0;for(let t=0;t<DV;t++)d+=V[j][t]*dO[t];da[j]=d;ad+=a[j]*d}
+    const dq=new Float64Array(DK);
+    for(let j=0;j<N;j++){const [f1,f2]=f[j],ds=a[j]*(da[j]-ad)*C;
+      for(let t=0;t<DV;t++){const w=a[j]*dO[t];g[oV+f1*DV+t]+=w;g[oV+f2*DV+t]+=w}
+      for(let t=0;t<DK;t++){dq[t]+=ds*K[j][t];const w=ds*q[t];g[oK+f1*DK+t]+=w;g[oK+f2*DK+t]+=w}}
+    for(let t=0;t<DK;t++){g[oQ+fq[0]*DK+t]+=dq[t];g[oQ+fq[1]*DK+t]+=dq[t]}}
+  return{loss,a,pr,s}}
+function makeModel(seed){const r=rng(seed);return{p:init(r),m:new Float64Array(NP),v:new Float64Array(NP),t:0,r:rng(seed*7+1)}}
+function step(M,B=256,lr=3e-3){const g=new Float64Array(NP);let L=0;for(let b=0;b<B;b++)L+=run(M.p,makeSample(M.r),g).loss;
+  M.t++;const b1=.9,b2=.999,c1=1-b1**M.t,c2=1-b2**M.t;let mv=0;
+  for(let i=0;i<NP;i++){const gi=g[i]/B;M.m[i]=b1*M.m[i]+(1-b1)*gi;M.v[i]=b2*M.v[i]+(1-b2)*gi*gi;
+    const d=lr*(M.m[i]/c1)/(Math.sqrt(M.v[i]/c2)+1e-8);M.p[i]-=d;mv+=Math.abs(d)}
+  return{loss:L/B,move:mv/NP}}
+function evaluate(p,set){let acc=0,att=0,L=0;for(const s of set){const r=run(p,s);let am=0;for(let c=1;c<NV;c++)if(r.pr[c]>r.pr[am])am=c;
+  acc+=am===s.y;att+=r.a[s.qi];L+=r.loss}return{acc:acc/set.length,att:att/set.length,loss:L/set.length}}
+function circuits(p){const M=[],O=[];const rows=[...Array(NK).keys(),QF];
+  for(const i of rows){const row=[];for(let j=0;j<D;j++){let d=0;for(let t=0;t<DK;t++)d+=p[oQ+i*DK+t]*p[oK+j*DK+t];row.push(d)}M.push(row)}
+  for(let c=0;c<NV;c++){const row=[];for(let j=0;j<D;j++){let d=0;for(let t=0;t<DV;t++)d+=p[oO+c*DV+t]*p[oV+j*DV+t];row.push(d)}O.push(row)}return{M,O}}
+function rules(p){const{M,O}=circuits(p);let dg=0,off=0;for(let i=0;i<NK;i++)for(let j=0;j<NK;j++)i===j?dg+=M[i][j]:off+=M[i][j];
+  let hv=0;for(let j=0;j<NV;j++)hv+=M[NK][NK+j];let od=0,oo=0;for(let c=0;c<NV;c++)for(let j=0;j<NV;j++)c===j?od+=O[c][NK+j]:oo+=O[c][NK+j];
+  return{diag:dg/NK,off:off/(NK*NK-NK),hasV:hv/NV,self:M[NK][QF],ov:od/NV,ovOff:oo/(NV*NV-NV)}}
+
+const $=id=>document.getElementById(id);
+const NAMES='abcdefgh';
+const FEAT=[...NAMES].map(c=>'k='+c).concat([...Array(NV).keys()].map(i=>'v='+i),['?']);
+const SH=f=>f<NK?NAMES[f]:f<QF?String(f-NK):'?';
+const sgn=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(Math.abs(v)<10?2:1);
+const pct=v=>(v*100).toFixed(v>=.995?0:1)+'%';
+const evalSet=(()=>{const r=rng(999);return Array.from({length:400},()=>makeSample(r))})();
+const probR=rng(42);
+let seed=1,model=makeModel(seed),stepN=0,hist=[],cur=null,hit={},last=null,auto=false;
+let prob={keys:[2,6,3,0,4,1],vals:[4,2,7,4,0,2],qi:0,y:4};
+let splitSel=prob.qi,pickM=null,pickO=null;
+
+const MILES=[
+ {id:'letter',t:'字母相同就加分（加分表对角线变亮）',f:R=>R.diag-R.off>4},
+ {id:'self',t:'别看自己（加分表右下角变蓝）',f:R=>R.self<-4},
+ {id:'hasV',t:'去找有数字的条目（加分表最后一行变红）',f:R=>R.hasV>1},
+ {id:'ov',t:'读到数字 j 就输出 j（OV 表对角线）',f:R=>R.ov-R.ovOff>4},
+ {id:'acc',t:'准确率达到 99%',f:(R,e)=>e.acc>=.99}];
+const RULES=[
+ {n:'字母相同就加分',d:'加分表左边 8×8 对角线的平均',h:10,l:R=>R.diag},
+ {n:'对方有数字就加分',d:'加分表最后一行、8 个数字列的平均',h:10,l:R=>R.hasV},
+ {n:'对方也是问题（自己）',d:'加分表右下角那一格',h:0,l:R=>R.self},
+ {n:'读到数字 j 就输出 j',d:'OV 表中间 8×8 对角线的平均',h:10,l:R=>R.ov}];
+
+function measure(){cur=evaluate(model.p,evalSet);const h=hist[hist.length-1];
+ if(h&&h[0]===stepN)hist.pop();hist.push([stepN,cur.acc,cur.att]);
+ const R=rules(model.p);for(const m of MILES)if(hit[m.id]==null&&m.f(R,cur))hit[m.id]=stepN}
+function train(n,every){for(let i=0;i<n;i++){last=step(model);stepN++;if(stepN%10===0)measure()}if(!every)measure()}
+
+// ---------- problem ----------
+function buildProblem(){
+ const lab=j=>j<P?`${NAMES[prob.keys[j]]}:${prob.vals[j]}`:`?${NAMES[prob.keys[prob.qi]]}`;
+ $('qtitle').textContent=`这道题：${NAMES[prob.keys[prob.qi]]} 对应几？`;
+ $('toks').innerHTML=[...Array(N).keys()].map(j=>`<div class="tok${j===prob.qi?' hit':''}${j===N-1?' q':''}"><div class="barbox"><i></i><b></b></div><div class="chip">${lab(j)}</div><small>${j===prob.qi?'<span class="lg">正确条目</span><span class="sm">正确</span>':j===N-1?'<span class="lg">问题自己</span><span class="sm">自己</span>':''}</small></div>`).join('');
+ $('ans').innerHTML=[...Array(NV).keys()].map(c=>`<div class="${c===prob.y?'ok':''}"><div class="pb"><i></i></div>${c}</div>`).join('')}
+function drawProblem(r){
+ const toks=$('toks').children;
+ for(let j=0;j<N;j++){const a=r.a[j],box=toks[j].firstChild,b=box.lastChild;box.firstChild.style.height=(a*100)+'%';
+  b.textContent=a.toFixed(2);if(a>.8){b.style.bottom='';b.style.top=`calc(${(1-a)*100}% + 4px)`;b.style.color='#fff'}else{b.style.top='';b.style.bottom=`calc(${a*100}% + 2px)`;b.style.color=''}}
+ const ans=$('ans').children;let am=0;for(let c=0;c<NV;c++){ans[c].querySelector('i').style.height=(r.pr[c]*100)+'%';if(r.pr[c]>r.pr[am])am=c}
+ $('atitle').textContent=`模型的回答：${am}（${pct(r.pr[am])} 的把握）· 正确答案：${prob.y} ${am===prob.y?'✓':'✗'}`}
+
+// ---------- curve ----------
+const curve=$('curve');
+function drawCurve(){const W=curve.clientWidth,H=curve.clientHeight;if(!W)return;
+ const L=34,Rm=12,T=10,B=24,xm=Math.max(300,Math.ceil(stepN/100)*100);
+ const X=s=>L+(W-L-Rm)*s/xm,Y=v=>T+(H-T-B)*(1-v);
+ let g='';for(const v of [0,.5,1])g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(1/8)}" y2="${Y(1/8)}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W-Rm}" y="${Y(1/8)-5}" text-anchor="end">瞎猜 1/8</text>`;
+ for(const s of [0,xm/2,xm])g+=`<text x="${X(s)}" y="${H-6}" text-anchor="${s===0?'start':s===xm?'end':'middle'}">${s===xm?s+' 步':s}</text>`;
+ for(const [k,c] of [[1,'var(--slate)'],[2,'var(--red)']]){const pts=hist.map(h=>`${X(h[0]).toFixed(1)},${Y(h[k]).toFixed(1)}`);
+  g+=hist.length>1?`<polyline points="${pts.join(' ')}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>`:'';
+  const h=hist[hist.length-1];if(h)g+=`<circle cx="${X(h[0])}" cy="${Y(h[k])}" r="4" fill="${c}"/>`}
+ curve.innerHTML=g}
+const curveRO=new ResizeObserver(drawCurve);curveRO.observe($('curveBox'));
+
+// ---------- narration ----------
+function narrate(){const e=cur,mv=last?last.move.toFixed(last.move<.001?5:4):'';
+ if(stepN===0)return`W 现在全是随机的小数。问题给 7 个位置打的分几乎都是 0，所以注意力平均分配（每个约 0.14），模型只能瞎猜，准确率约 1/8。点「训练 1 步」开始。`;
+ if(e.acc<.3)return`还在摸索（第 ${stepN} 步）。每一步每个旋钮只挪约 ${mv}，变化很小，加分表还看不出规律，注意力仍然几乎平均。多点几次，或者点「自动训练」。`;
+ if(e.att<.3)return`注意力只是稍稍偏向正确条目，但 readout 已经能从"混合物"里分辨出一点信号，准确率开始超过瞎猜（${pct(e.acc)}）。看下面的加分表：对角线和最后一行正在悄悄出现。`;
+ if(e.acc<.99)return`关键阶段：加分表的对角线迅速变亮（字母相同加分），右下角变蓝（别看自己）。注意力越集中，读出来的数字越纯，准确率越高（${pct(e.acc)}）。`;
+ if(e.att<.8)return`准确率已经 ${pct(e.acc)}！但注意力还在继续变尖（${e.att.toFixed(2)}）。loss 越来越小，梯度也越来越小，所以变化开始放慢。`;
+ return`基本学成了。loss ≈ ${e.loss.toFixed(4)}，梯度很小，每步每个旋钮只挪约 ${mv}。注意力停在 ${e.att.toFixed(2)} 左右，没有到 1：答对已经不需要它到 1，模型也就没有动力再往上推。`}
+
+// ---------- heatmaps ----------
+function buildHM(el,rows,S,onPick){
+ const cols=`minmax(2.6em,auto) repeat(${D},minmax(0,1fr))`;
+ let h=`<div class="grp" style="grid-template-columns:${cols}"><span style="border:0"></span><span style="grid-column:span 8;--c:var(--slate)">对方的字母</span><span style="grid-column:span 8;--c:var(--gold)">对方的数字</span><span style="--c:var(--red)">?</span></div>`;
+ h+=`<div class="hm" style="grid-template-columns:${cols}"><div></div>${[...Array(D).keys()].map(j=>`<div class="h">${SH(j)}</div>`).join('')}`;
+ rows.forEach((r,i)=>{h+=`<div class="rh">${r}</div>`+[...Array(D).keys()].map(j=>`<button class="cellbtn" data-i="${i}" data-j="${j}" aria-label="${r} 行 ${FEAT[j]} 列"><span></span></button>`).join('')});
+ el.innerHTML=h+'</div>';el.dataset.s=S;
+ el.addEventListener('click',ev=>{const b=ev.target.closest('.cellbtn');if(b)onPick(+b.dataset.i,+b.dataset.j)});
+ const ro=new ResizeObserver(()=>el.classList.toggle('nonum',el.clientWidth/(D+1.6)<27));ro.observe(el);return ro}
+function paintHM(el,Mx,sel,pick){const S=+el.dataset.s,cells=el.querySelectorAll('.cellbtn');
+ cells.forEach(c=>{const i=+c.dataset.i,j=+c.dataset.j,v=Mx[i][j],t=Math.min(1,Math.abs(v)/S);
+  c.style.background=`color-mix(in srgb,var(${v>0?'--pos':'--neg'}) ${Math.round(t*100)}%,var(--cell))`;
+  c.classList.toggle('w',t>.55);const n=Math.round(v);c.firstChild.textContent=n===0?'0':String(n);
+  c.classList.toggle('sel',!!sel&&sel.some(s=>s[0]===i&&s[1]===j));c.classList.toggle('pk',!!pick&&pick[0]===i&&pick[1]===j)})}
+const rowOf=f=>f===QF?NK:f;
+function descM(i,j,v){const rf=i<NK?'k='+NAMES[i]:'?',cf=FEAT[j];let m;
+ if(i<NK&&j<NK)m=i===j?'字母相同：应该加分。这就是"查字典"里的 ==。':'字母不同：不该匹配，通常是扣分或接近 0。';
+ else if(i<NK&&j<QF)m='被问的字母 × 对方的数字：两者无关，应该接近 0。';
+ else if(i<NK)m='被问的字母 × 对方是问题：只在"看自己"时用到，影响不大。';
+ else if(j<NK)m='问题标记 × 对方的字母：和该找谁无关，应该接近 0。';
+ else if(j<QF)m='我是问题，对方有数字：加分，引导问题去找真正的条目。';
+ else m='我是问题，对方也是问题：这就是自己看自己，应该大幅扣分。';
+ return`问题带「${rf}」，对方带「${cf}」：现在 ${sgn(v)} 分。${m}`}
+function descO(c,j,v){const cf=FEAT[j];let m;
+ if(j<NK)m='字母只是用来被找到的，对答案几乎没有影响。';
+ else if(j<QF)m=j-NK===c?`读到的数字就是 ${c}：给答案 ${c} 加分。这就是"交出 value"。`:`读到的是别的数字：不该给答案 ${c} 加分。`;
+ else m='问题自己几乎不会被读到，这一格影响很小。';
+ return`被读到的位置带「${cf}」时，给答案 ${c} ${v>=0?'加':'扣'} ${Math.abs(v).toFixed(2)} 分。${m}`}
+
+// ---------- split table ----------
+function drawSplit(Mx,r){const qf=[prob.keys[prob.qi],QF],f=feats(prob);
+ let h=`<thead><tr><th>位置</th><th>字母 × 字母</th><th>字母 × 第二个特征</th><th>? × 字母</th><th>? × 第二个特征</th><th>合计</th><th>÷4</th><th>注意力</th></tr></thead><tbody>`;
+ for(let j=0;j<N;j++){const lab=j<P?`${NAMES[prob.keys[j]]}:${prob.vals[j]}`:`?${NAMES[prob.keys[prob.qi]]}（自己）`;
+  const terms=[[qf[0],f[j][0]],[qf[0],f[j][1]],[qf[1],f[j][0]],[qf[1],f[j][1]]];let tot=0;
+  const tds=terms.map(([a,b])=>{const v=Mx[rowOf(a)][b];tot+=v;return`<td><small style="color:var(--muted)">M[${SH(a)},${SH(b)}] </small><span class="${v>=0?'pos':'neg'}">${sgn(v)}</span></td>`}).join('');
+  h+=`<tr data-j="${j}" tabindex="0" style="cursor:pointer;${j===splitSel?'background:var(--panel);':''}${j===prob.qi?'font-weight:600':''}"><td>${lab}</td>${tds}<td>${tot.toFixed(2)}</td><td>${(tot*C).toFixed(2)}</td><td>${r.a[j].toFixed(2)}</td></tr>`}
+ $('splitT').innerHTML=h+'</tbody>'}
+function splitCells(){const qf=[prob.keys[prob.qi],QF],f=feats(prob)[splitSel];return[[rowOf(qf[0]),f[0]],[rowOf(qf[0]),f[1]],[rowOf(qf[1]),f[0]],[rowOf(qf[1]),f[1]]]}
+$('splitT').addEventListener('click',ev=>{const tr=ev.target.closest('tr[data-j]');if(tr){splitSel=+tr.dataset.j;render()}});
+$('splitT').addEventListener('keydown',ev=>{const tr=ev.target.closest('tr[data-j]');if(tr&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();splitSel=+tr.dataset.j;render()}});
+
+// ---------- rules ----------
+function drawRules(R){const pos=v=>50+Math.max(-20,Math.min(20,v))/40*100;
+ $('rules').innerHTML=RULES.map(x=>{const l=x.l(R),bars=[['h',x.h],['l',l]].map(([k,v])=>{const a=pos(0),b=pos(v),lo=Math.min(a,b),w=Math.abs(b-a);
+   const lb=v>=0?`left:calc(${b}% + 6px)`:`right:calc(${100-b}% + 6px)`;return`<i class="${k}" style="left:${lo}%;width:${w}%"></i><b style="top:${k==='h'?4:30}px;${lb}">${sgn(v)}</b>`}).join('');
+  return`<div class="rule"><p><b>${x.n}</b><br><small style="color:var(--muted)">${x.d}</small></p><div class="axis">${bars}</div></div>`}).join('');
+ $('learnedKey').textContent=`学到（第 ${stepN} 步）`;
+ const all=MILES.every(m=>hit[m.id]!=null);
+ $('ruleSay').textContent=stepN<60?'学到的规则现在几乎全是 0：模型还没开始"想明白"。回到训练台，多训练一会儿再回来看。'
+  :!all?'规则正在成形：红色的条在往手写规则的方向长。继续训练。'
+  :'电脑用不同的数字，写出了几乎同一套规则。唯一的不同在"别看自己"：我们靠"有数字才加分"把问题自己排除掉；电脑除了这一招（加分少一些），还直接给"对方也是问题"扣了一大笔分。'}
+
+// ---------- render ----------
+function render(){const r=run(model.p,prob),{M:Mx,O}=circuits(model.p),R=rules(model.p);
+ drawProblem(r);
+ $('sStep').textContent=stepN;$('sAcc').textContent=pct(cur.acc);$('sAtt').textContent=cur.att.toFixed(2);$('sLoss').textContent=cur.loss.toFixed(3);
+ drawCurve();$('say').textContent=narrate();
+ $('miles').innerHTML=MILES.map(m=>`<li class="${hit[m.id]!=null?'on':''}">${m.t}<em>${hit[m.id]!=null?'第 '+hit[m.id]+' 步':''}</em></li>`).join('');
+ $('t1').textContent=last?last.loss.toFixed(3):'还没开始';$('t3').textContent=last?last.move.toFixed(last.move<.001?5:4):'还没开始';
+ paintHM($('hmM'),Mx,splitCells(),pickM);paintHM($('hmO'),O,null,pickO);
+ if(pickM)$('pickM').textContent=descM(pickM[0],pickM[1],Mx[pickM[0]][pickM[1]]);
+ if(pickO)$('pickO').textContent=descO(pickO[0],pickO[1],O[pickO[0]][pickO[1]]);
+ drawSplit(Mx,r);drawRules(R)}
+
+buildHM($('hmM'),[...NAMES].map(c=>'k='+c).concat(['?']),14,(i,j)=>{pickM=[i,j];render()});
+buildHM($('hmO'),[...Array(NV).keys()].map(c=>'答案 '+c),12,(i,j)=>{pickO=[i,j];render()});
+
+// ---------- controls ----------
+function setAuto(on){auto=on;const b=$('bauto');b.setAttribute('aria-pressed',on);b.textContent=on?'⏸ 暂停':'▶ 自动训练';if(on)requestAnimationFrame(loop)}
+function loop(){if(!auto)return;train(+$('speed').value,true);render();if(stepN>=1500){setAuto(false);measure();render();return}requestAnimationFrame(loop)}
+$('b1').onclick=()=>{train(1);render()};
+$('b10').onclick=()=>{train(10);render()};
+$('bauto').onclick=()=>setAuto(!auto);
+$('bnew').onclick=()=>{prob=makeSample(probR);splitSel=prob.qi;buildProblem();render()};
+$('breset').onclick=()=>{setAuto(false);seed++;model=makeModel(seed);stepN=0;hist=[];hit={};last=null;measure();render()};
+
+// ---------- one knob ----------
+const ks=$('knobSvg');let kw=[0];
+const KL=w=>(2*w-6)**2,KG=w=>8*w-24;
+function drawKnob(){const W=ks.clientWidth,H=ks.clientHeight;if(!W)return;
+ const L=40,Rm=16,T=16,B=30,x0=-1,x1=7,ym=70,X=w=>L+(W-L-Rm)*(w-x0)/(x1-x0),Y=v=>T+(H-T-B)*(1-Math.min(v,ym)/ym);
+ let g=`<line x1="${L}" x2="${W-Rm}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--rule)"/>`;
+ for(const w of [0,1,2,3,4,5,6])g+=`<text x="${X(w)}" y="${H-10}" text-anchor="middle">${w}</text>`;
+ g+=`<text x="${W-Rm}" y="${H-10}" text-anchor="end" style="font-weight:600">w</text><text x="${L-6}" y="${T+10}" text-anchor="end">loss</text>`;
+ let d='';for(let i=0;i<=120;i++){const w=x0+(x1-x0)*i/120;d+=(i?'L':'M')+X(w).toFixed(1)+','+Y(KL(w)).toFixed(1)}
+ g+=`<path d="${d}" fill="none" stroke="var(--slate)" stroke-width="3"/>`;
+ g+=`<line x1="${X(3)}" x2="${X(3)}" y1="${T}" y2="${Y(0)}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${X(3)+6}" y="${T+12}">答案 w = 3</text>`;
+ const w=kw[kw.length-1],lr=+$('lr').value;
+ if(Math.abs(w)>1e6||!isFinite(w)){g+=`<text x="${W/2}" y="${H/2}" text-anchor="middle" style="fill:var(--red);font-weight:600;font-size:16px">w 已经跑到 ${isFinite(w)?w.toExponential(1):'∞'}：发散了！点「重置」，把 lr 调小。</text>`}
+ else if(w<x0||w>x1){g+=`<text x="${W/2}" y="${T+36}" text-anchor="middle" style="fill:var(--red);font-weight:600">w = ${w.toFixed(2)}，跑出了画面</text>`}
+ else{const gr=KG(w),dx=.7,nx=w-lr*gr;
+  g+=`<line x1="${X(w-dx)}" y1="${Y(KL(w)-gr*dx)}" x2="${X(w+dx)}" y2="${Y(KL(w)+gr*dx)}" stroke="var(--muted)" stroke-width="2"/>`;
+  if(Math.abs(nx-w)>1e-4){const xa=X(w),xb=X(Math.max(x0,Math.min(x1,nx))),yb=Y(0)-10;
+   g+=`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="var(--red)" stroke-width="2.5"/><path d="M${xb},${yb} l${xb>xa?-8:8},-5 v10 z" fill="var(--red)"/>`;
+  }
+  g+=`<circle cx="${X(w)}" cy="${Y(KL(w))}" r="8" fill="var(--red)"/>`}
+ ks.innerHTML=g;
+ const gr=KG(w),nx=w-lr*gr,ok=isFinite(w)&&Math.abs(w)<=1e6;
+ $('kinfo').innerHTML=!ok?'<b>发散了</b>：步子太大，每一步都冲过谷底、越冲越远。点「重置」，把 lr 调小。'
+  :`现在 w = <b>${w.toFixed(3)}</b>，loss = ${fmtK(KL(w))}。斜率（梯度）= <b>${gr.toFixed(2)}</b>，${Math.abs(gr)<1e-3?'已经到谷底了。':gr<0?'为负，所以往右（调大）':'为正，所以往左（调小）'}${Math.abs(gr)<1e-3?'':`：下一步 w = ${w.toFixed(3)} − ${lr.toFixed(2)} × (${gr.toFixed(2)}) = <b>${nx.toFixed(3)}</b>（红色箭头）。`}${lr>=.25&&ok?' 注意：lr ≥ 0.25 时步子太大，会在谷底两边来回跳，甚至越跳越远。':''}`;
+ $('kt').innerHTML=kw.slice(-8).map((v,i,a)=>{const n=kw.length-a.length+i;return`<tr><td>${n}</td><td>${fmtK(v)}</td><td>${fmtK(2*v)}</td><td>${fmtK(KL(v))}</td><td>${fmtK(KG(v))}</td></tr>`}).join('')}
+const fmtK=v=>!isFinite(v)?'∞':Math.abs(v)>=1e5?v.toExponential(1):v.toFixed(3);
+function kStep(n){for(let i=0;i<n;i++){const w=kw[kw.length-1];if(!isFinite(w)||Math.abs(w)>1e6)break;kw.push(w-(+$('lr').value)*KG(w))}drawKnob()}
+$('k1').onclick=()=>kStep(1);$('k10').onclick=()=>kStep(10);$('k0').onclick=()=>{kw=[0];drawKnob()};
+$('lr').oninput=()=>{$('lrv').textContent=(+$('lr').value).toFixed(2);drawKnob()};
+const knobRO=new ResizeObserver(drawKnob);knobRO.observe($('knobBox'));
+
+buildProblem();measure();render();
+
+}
+</script>
+</body>
+</html>
